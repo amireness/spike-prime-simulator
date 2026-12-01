@@ -1,34 +1,171 @@
-type TeacherAnswer = { expected: string; concept: string; mistake: string };
-const answer = (expected: string, concept: string, mistake: string): TeacherAnswer => ({ expected, concept, mistake });
-export const lessonFiveAnswers: TeacherAnswer[][] = [
-  [25, 50, 100].map(speed => answer(
-    `It reaches the 20 cm target in about ${(20 / (55.26 * speed / 100)).toFixed(2)} seconds. The final position is the same at all three speeds.`,
-    'Speed controls travel time. A + E selects the drive motors, and 27.63 cm is the straight-line distance per rotation.',
-    'Choosing rotations in the 20 cm move, entering the wrong wheel calibration, or choosing ports other than A + E.')),
-  [[20, 20], [10, 10], [30, 30], [30, 10], [20, 0]].map(([out, back], i) => answer(
-    i === 4 ? 'At 25% speed the robot drives 20 cm and parks with its center on the orange target.' :
-      `After the one-second wait, the robot goes ${out} cm forward and ${back} cm backward. It ends ${out === back ? 'at the start' : (out - back) + ' cm ahead of start'}.`,
-    'Forward and backward moves have opposite directions. Final displacement is the difference between their distances.',
-    i === 4 ? 'Leaving the return block connected or judging the position from the front of the robot.' : 'Leaving both moves set to forward or using rotations instead of centimeters.')),
-  [0, 25, -25, 50, -50, 100, -100].map(steering => answer(
-    steering === 0 ? 'The robot goes straight. Both wheels move at the same rate.' :
-      Math.abs(steering) === 100 ? `The robot spins in place to the ${steering > 0 ? 'right' : 'left'}. The wheels turn at equal speeds in opposite directions.` :
-      `It curves ${steering > 0 ? 'right' : 'left'}. The inside wheel ${Math.abs(steering) === 50 ? 'stops' : 'moves slower'}.`,
-    'The difference between the two wheel speeds controls turning direction and curve size.',
-    'Switching steering signs or changing the number of rotations between runs.')),
-  [45, 90, 135, -90, 0, 0, 90].map((target, i) => answer(
-    target ? `The robot turns ${target < 0 ? 'left' : 'right'} and stops at ${target}°. A slower speed makes the turn take longer.` :
-      `A 0.4-second turn at ${i === 4 ? '50% ends near 90.5°' : '25% ends near 45.2°'}.`,
-    target ? 'The wait reads yaw as the robot turns. Resetting yaw makes the starting heading zero.' : 'A timed turn measures elapsed time. Its angle depends on motor speed.',
-    target ? 'Mixing up steering signs, skipping the yaw reset, or leaving out stop moving.' : 'Expecting a fixed wait to give the same heading at both speeds.')),
+﻿export type ModelAnswers = { prediction: string; observation: string; reflection: string };
+const model = (prediction: string, observation: string, reflection: string): ModelAnswers => ({ prediction, observation, reflection });
+
+export const lessonFiveAnswers = [
   [
-    answer('After a one-second pause, the robot drives out 20 cm and back, curves left, resets yaw, turns past +90° and then left past 0°.', 'The reference combines measured distances with sensor feedback.', 'Leaving the yaw reset before the curve or using the same comparison for both turns.'),
-    answer('The same sequence executes faster at 75%. Distances are the same and yaw endpoints are close.', 'Distance and yaw determine when actions end. Speed controls how quickly they get there.', 'Changing a distance along with speed.'),
-    answer('The first drive starts a second later. The driving distances and turns are unchanged.', 'A wait before movement delays the route.', 'Editing a yaw wait instead of the opening wait.'),
-    answer('Steering −25 gives a wider left curve than −40.', 'Reducing the difference between wheel speeds makes a wider arc.', 'Changing the sign and turning right.'),
-    answer('The robot stays still and reports a motor port mismatch.', 'The movement pair must match the motors physically connected to the hub.', 'Treating A + B as the same pair as A + E.'),
-    answer('A + E allows the robot to drive 20 cm to the target.', 'Match port configuration to hardware before testing movement.', 'Fixing the speed while the ports still point to the wrong motors.'),
-    answer('Yaw is 0° when the wait starts. Since 0 < 90, it continues immediately to stop moving.', 'Wait until continues as soon as its condition is true.', 'Assuming a less-than comparison waits until a reading rises to the number.'),
-    answer('Yaw > 90 is false at zero, so the wheels keep turning until the heading passes +90°.', 'A condition should become true at the intended point in the motion.', 'Leaving yaw on the right side or steering left.'),
+    ...['1.45', '0.72', '0.36'].map((time, index) => model(
+      index === 0 ? 'On the orange target. It is 20 cm ahead, and the robot moves 20 cm straight forward.' :
+        'Less time. Doubling the speed halves the travel time for the same 20 cm move.',
+      `The robot’s center lines up with the orange target. **Run time** reads ${time} s.`,
+      `${time} s. The center stopped on the orange target.`)),
+  ],
+  [
+    ...[[20, 20], [10, 10], [30, 30], [30, 10]].map(([out, back]) => {
+      const offset = out - back;
+      const position = offset ? `${offset} cm ahead of the start` : 'at the start';
+      return model(
+        `The center will stop ${position}. ${out} cm − ${back} cm = ${offset} cm of forward displacement.`,
+        `The robot changes to reverse ${out} cm ahead of the start. It stops ${position}, and **Distance** reads ${out + back}.0 cm.`,
+        `**Distance**: ${out + back}.0 cm (${out} cm + ${back} cm). The robot stopped ${position}.`);
+    }),
+    model('No. Doubling the speed changes how long the move takes. The **Move** block still tells it to travel 20 cm.',
+      'In **Top** view, the robot’s center lines up with the center of the orange target.',
+      'Yes. Speed: 25%. Distance: 20.0 cm.'),
+  ],
+  [
+    ...[
+      ['Straight', '0.0', 'Both wheels turn forward at the same speed.'],
+      ['Curve right', '+113.1', 'The right wheel moves forward more slowly than the left.'],
+      ['Curve left', '−113.1', 'The left wheel moves forward more slowly than the right.'],
+      ['Curve right', '−133.8', 'The right wheel stops while the left turns forward. The right turn passes +180°, so the yaw display wraps.'],
+      ['Curve left', '+133.8', 'The left wheel stops while the right turns forward. The left turn passes −180°, so the yaw display wraps.'],
+      ['Spin right', '+92.3', 'The wheels turn equally fast in opposite directions, so the center stays put. The heading makes a full revolution and continues, so the final reading is wrapped.'],
+      ['Spin left', '−92.3', 'The wheels turn equally fast in opposite directions, so the center stays put. The heading makes a full revolution and continues, so the final reading is wrapped.'],
+    ].map(([path, yaw, why]) => model(
+      `${path}. ${why}`,
+      `${path}. The final **Yaw angle** reads ${yaw}°.`,
+      `${path}. Final yaw: ${yaw}°.`)),
+  ],
+  [
+    ...[45, 90, 135, -90, null, null, 90].map((target, index) => {
+      if (target === null) {
+        const yaw = index === 4 ? '90.5' : '45.2';
+        const rate = index === 4 ? '226.2' : '113.1';
+        return model(
+          `About +${yaw}°. The robot turns right at about ${rate}° per second for 0.4 seconds.`,
+          `The center stays still. The heading arrow turns right and **Yaw angle** reads +${yaw}°.`,
+          `Final yaw: +${yaw}°. Compared with the model prediction of +${yaw}°, the difference is 0.0°. For a different estimate, subtract it from the measured angle and report the absolute difference.`);
+      }
+      const yaw = target < 0 ? '−' + Math.abs(target) : '+' + target;
+      return model(
+        'No. At steering ±100 the wheels spin equally fast in opposite directions, so the base pivots about its center.',
+        `The center stays in place. The heading arrow turns ${target < 0 ? 'left' : 'right'} and stops at ${yaw}.0°.`,
+        `Final yaw: ${yaw}.0°. It stopped 0.0° from the target.`);
+    }),
+  ],
+  [
+    model('Back at the center of the blue start zone. The 20 cm forward and 20 cm backward moves cancel.',
+      'After 1 second, the center travels 20 cm to the orange target, then 20 cm back. The trail curves left next. After the yaw reset, the robot turns right past +90°, then left past 0°.',
+      'Right. Final yaw: approximately −3.8°.'),
+    model('Less time. The speed is 1.5 times as high, so the same 20 cm takes about two-thirds as long (0.48 s instead of 0.72 s).',
+      'The first straight move still reaches the orange target. The full program stops at about 15.85 s.',
+      '15.85 s. At the end of the first straight move, the center was on the orange target.'),
+    model('No. The **Wait** block delays the move by 1 more second. The **Move** block still sets the distance.',
+      'The robot stays still for 2 seconds before the first move. It then reaches the orange target.',
+      '24.26 s. Yes, the first straight move reached the orange target.'),
+    model('Wider. Steering −25 produces a smaller difference between wheel speeds than steering −40.',
+      'The robot returns to the start after the two straight moves, then curves left. The −25 curve is wider than the −40 curve.',
+      'Left. The steering value was −25.'),
+    model('No. The two drive motors are on A and E. Selecting A and B leaves one of them unselected.',
+      'The robot stays at the start, **Distance** reads 0.0 cm, and the simulator reports a motor port error.',
+      '0.0 cm. **Set movement motors** caused the fault because it was set to ports A and B.'),
+    model('20.0 cm. Ports A and E control both drive wheels, so the robot can complete the requested move.',
+      '**Distance** reads 20.0 cm, and the center is on the orange target.',
+      'Ports A and E. Observed **Distance**: 20.0 cm.'),
+    model('No. At the start, 0° is already less than 90°, so the program goes straight to **Stop moving**.',
+      'The heading arrow stays in its starting direction. The robot stops at 0.0°.',
+      '0.0°. Yes, the comparison was already true at 0° because 0 < 90.'),
+    model('Larger. **Yaw angle > 90** is false at 0° and only becomes true after the right turn passes 90°.',
+      'Yaw starts at 0.0°. The heading arrow turns right, and the motors stop at about +90.5°.',
+      'About +90.5°. At 0°, the comparison 0 > 90 is false, so **Wait until** holds the program while the wheels keep turning.'),
+  ],
+];
+
+export const lessonSixAnswers = [
+  [
+    model('No. The three setup blocks configure the motors. None tells either wheel to move.',
+      'Neither drive wheel turns. **Distance** stays at 0.0 cm.',
+      'No. Add the **Move** block from [[Movement]], select **forward**, and enter a distance in cm.'),
+    model('On the 50 cm line. The robot starts at the 0 cm line and moves 50 cm straight ahead.',
+      'The center stops on the 50 cm line. **Distance** reads 50.0 cm.',
+      '50.0 cm. The center stopped on the 50 cm line.'),
+    model('55.26 cm. 2 rotations × 27.63 cm per rotation = 55.26 cm.',
+      '**Distance** displays 55.3 cm (rounded from 55.26 cm). The center stops past the 50 cm line.',
+      '5.26 cm past the line. 55.26 cm − 50.00 cm = 5.26 cm.'),
+  ],
+  [
+    model('No. **Define Forward** stores a move, but **When program starts** never calls it.',
+      'The robot stays at the start. **Distance** reads 0.0 cm.',
+      '0.0 cm. Add a **Forward** call from [[My Blocks]] under **When program starts**.'),
+    ...[[1, '55.26', '55.3'], [2, '110.52', '110.5'], [3, '165.78', '165.8']].map(([calls, exact, display]) => model(
+      `${exact} cm. ${calls} × 2 rotations × 27.63 cm per rotation = ${exact} cm.`,
+      `**Move** runs ${calls} ×. **Distance** displays ${display} cm, rounded from ${exact} cm.`,
+      `${display} cm on the display. The **Move** block ran ${calls} ×.`)),
+    model('82.89 cm. 3 calls × 1 rotation per call × 27.63 cm per rotation = 82.89 cm.',
+      'After the third call, **Distance** displays 82.9 cm.',
+      '1 block. Edit **Move** inside **Define Forward**. All three calls use the same definition.'),
+    model('**ShortForward**. Blockly updates the linked call when its definition is renamed.',
+      'The connected call now reads **ShortForward**. The final **Distance** display shows 27.6 cm, rounded from 27.63 cm.',
+      '**ShortForward**. Final **Distance**: 27.6 cm.'),
+  ],
+  [
+    model('After pressing the **Right hub button**. **Run** executes the setup only, and **When right hub button pressed** calls **Forward**.',
+      '**Distance** after Run: 0.0 cm. After Right: 55.3 cm (2 × 27.63 cm = 55.26 cm before rounding).',
+      'After Run: 0.0 cm. After Right: 55.3 cm. The block above **Forward** is **When right hub button pressed**.'),
+    model('Behind the 0 cm line. The **Left hub button** moves the robot straight backward.',
+      'The center stops about 55.26 cm behind the 0 cm line. **Distance** reads 55.3 cm.',
+      'Behind the 0 cm line. **Distance**: 55.3 cm.'),
+    model('At the 0 cm line. The 2 forward rotations and 2 backward rotations cancel in position.',
+      'The robot returns to the 0 cm line. **Distance** displays 110.5 cm, rounded from 110.52 cm.',
+      '110.5 cm. **Distance** adds both trips: 55.26 cm forward + 55.26 cm backward = 110.52 cm before rounding.'),
+    model('27.63 cm ahead of the 0 cm line. (2 − 1) rotations × 27.63 cm per rotation = 27.63 cm.',
+      'The center remains ahead of the 0 cm line by 1 rotation. The total path is 82.89 cm, so **Distance** displays 82.9 cm.',
+      'Ahead of the 0 cm line by 27.63 cm. 2 × 27.63 cm − 1 × 27.63 cm = 27.63 cm.'),
+    model('2 presses. 50 cm ÷ 25 cm per press = 2.',
+      '**Distance** after the first Right press: 25.0 cm. After the second: 50.0 cm.',
+      'First: 25.0 cm. Second: 50.0 cm. **When right hub button pressed** runs each time.'),
+  ],
+  [
+    model('Turn in place. At steering +100 the wheels turn equally fast in opposite directions.',
+      'The center stays still. The heading rotates right and **Yaw angle** reads +90.0° when the motors stop.',
+      '+90.0°. **Set yaw angle to 0** uses the heading the robot is facing when that block runs, just before this turn.'),
+    model('On the 50 cm line. **Forward** finishes the 50 cm move before **TurnRight** begins.',
+      'The center reaches the 50 cm line and stays there as the robot turns right.',
+      '**Forward** is the first call. Final **Distance**: 50.0 cm.'),
+    model('An L shape. The two straight segments meet at a right angle (90°).',
+      'The green trail has two 50 cm segments. The first right turn makes the corner between them.',
+      '2 straight segments. The **TurnRight** call changes the robot’s direction.'),
+    model('Final position: yes. Final heading: yes. The four sides return the center to the start, and 4 × 90° = 360°.',
+      'The center returns to its starting point on the 0 cm line. The heading arrow points the same way as it did before Run.',
+      'The robot finished at its starting point on the 0 cm line. Without the fourth call, the shortest turn from the original heading to the final heading would be 90° left.'),
+    model('200 cm and 4 right turns. 4 × 50 cm = 200 cm, and each repeat runs one right turn.',
+      'The robot traces a square with four 50 cm sides. **Distance** reads 200.0 cm.',
+      '1. **Forward**. 2. **TurnRight**. Final **Distance**: 200.0 cm.'),
+    model('At its starting point on the 0 cm line. Four 50 cm sides with right-angle corners make a closed square.',
+      'The green trail ends where it began, on the 0 cm line.',
+      '**TurnRight**. The repeat runs that call 4 times.'),
+    model('4 straight segments change. Each will be 25 cm because each side uses the same **Forward** definition.',
+      'The trail has four 25 cm sides, and **Distance** reads 100.0 cm.',
+      'I changed **Move** inside **Define Forward** to 25 cm. Every side uses this same definition, so all four sides change.'),
+  ],
+  [
+    model('50 cm. Selecting cm lets you enter the distance between the lines directly.',
+      'The center stops on the 50 cm line and **Distance** reads 50.0 cm.',
+      '50.0 cm. The marker separation is already in cm, so no conversion from wheel rotations is needed.'),
+    model('Final line: 0 cm. Total **Distance**: 100 cm. The two moves cancel in position, and 50 cm + 50 cm = 100 cm of travel.',
+      'The robot follows the same straight line back and stops on the 0 cm line. **Distance** reads 100.0 cm.',
+      '**Define ToNearMarker** moves backward. Final line: 0 cm. Final **Distance**: 100.0 cm.'),
+    model('50 cm, 25 cm, 50 cm, 25 cm. Each repetition runs the longer move first.',
+      'The opposite long sides each measure 50 cm, and the opposite short sides each measure 25 cm. **Distance** reads 150.0 cm.',
+      'Each repetition runs **LongSide** once and **ShortSide** once. That gives 2 straight segments per repetition, so 2 × 2 = 4 segments.'),
+    model('50 cm, 35 cm, 50 cm, 35 cm. Each repeat uses the new **ShortSide** distance once.',
+      'The two **ShortSide** segments are 35 cm each. The two **LongSide** segments are 50 cm each.',
+      '170 cm (2 × 50 cm + 2 × 35 cm). I changed **Define ShortSide**, which affects 2 segments.'),
+    model('0.0 cm. With **Forward** disconnected, Run configures the motors without calling the move.',
+      'Disconnected: **Distance** reads 0.0 cm. Reconnected: it reads 50.0 cm.',
+      'I reconnected the **Forward** call under **When program starts**. **Distance** was 0.0 cm before reconnecting and 50.0 cm after.'),
+    model('Left, through 270°. Steering −100 makes yaw decrease. After yaw wraps at −180°, continuing left brings the signed display to +90°.',
+      'Steering −100 makes a 270° left turn. Steering +100 makes a 90° right turn. The center stays still and both finish at the same displayed yaw, +90.0°.',
+      '+100 reaches the target with less rotation. −100: 270° left. +100: 90° right.'),
   ],
 ];

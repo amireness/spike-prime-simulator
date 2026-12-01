@@ -8,7 +8,7 @@ import { exampleProgram, championQuiz } from './guides';
 import { experiments, comprehension, type Experiment, type LessonQuestion } from './experiments';
 import { myExperiments, myBlocksReference, myQuiz, type MyExperiment } from './my-blocks-lesson';
 import { buildTasks, previousBuildLength } from './classroom-guide';
-import { lessonFiveAnswers } from './teacher';
+import { lessonFiveAnswers, lessonSixAnswers } from './teacher';
 import { setupOffline } from './offline';
 import './style.css';
 import './game.css';
@@ -194,7 +194,7 @@ function loadCode() {
   workspace.getToolbox()?.clearSelection();
   Blockly.svgResize(workspace);
   const start = workspace.getTopBlocks(false).find(block => block.type === 'lab_start');
-  if (lesson === 6 && workspace.getTopBlocks(false).length > 1) workspace.zoomToFit();
+  if (teaching || (lesson === 6 && workspace.getTopBlocks(false).length > 1)) workspace.zoomToFit();
   else if (start) workspace.centerOnBlock(start.id, true);
   else workspace.scrollCenter();
   loading = false;
@@ -371,7 +371,9 @@ function openLab(index: number) {
     startClock();
     persist();
   } else if (!record().started) record().started = Date.now();
+  if (teaching) record().code = referenceCode(activeExperiment());
   loadCode();
+  syncSimulatorControls();
   renderMission();
   get('missionText').closest('.mission')!.scrollTop = 0;
   report(record().runNote || (current === 5 ? 'Choose an answer for each question, then check your answers.' : 'Follow the steps, run your robot, then answer the question.'), record().complete ? 'success' : record().runNote ? 'observed' : '');
@@ -617,7 +619,30 @@ function currentObservation() {
   return ((record().observations ??= [])[experimentIndex()] ??= {});
 }
 function quizKey(questions: LessonQuestion[]) {
-  return '<ol>' + questions.map(q => `<li>${instructionText(q.question)} <strong>${instructionText(q.options[0])}</strong><p>${instructionText(q.explanation)}</p></li>`).join('') + '</ol>';
+  return '<ol>' + questions.map(q => `<li><p>${instructionText(q.question)}</p>${quizModelAnswer(q)}</li>`).join('') + '</ol>';
+}
+function modelAnswer(text: string, reasoning?: string) {
+  return `<div class="model-answer"><strong class="model-answer-label">Model answer</strong><p>${instructionText(text)}</p>
+    ${reasoning ? `<p>${instructionText(reasoning)}</p>` : ''}</div>`;
+}
+function quizModelAnswer(question: LessonQuestion) {
+  return modelAnswer(question.options[0], question.explanation);
+}
+function teacherExperimentPicker() {
+  const experiments = activityExperiments();
+  if (!experiments.length) return '';
+  const option = (title: string, index: number) =>
+    `<option value="${index}" ${index === experimentIndex() ? 'selected' : ''}>${escape(title)}</option>`;
+  return `<label for="experimentPreview">Preview</label>
+    <select id="experimentPreview">${experiments.map((item, index) => option(item.title, index)).join('')}
+    ${activityQuiz().length ? option('Activity quiz', experiments.length) : ''}</select>`;
+}
+function bindTeacherExperimentPicker() {
+  const picker = document.querySelector<HTMLSelectElement>('#experimentPreview');
+  if (picker) picker.onchange = () => {
+    openTeacherExperiment(Number(picker.value));
+    document.getElementById('experimentPreview')?.focus();
+  };
 }
 function renderMission() {
   const activity = activeExperiment();
@@ -667,27 +692,29 @@ function renderExperiment(activity: Experiment | MyExperiment) {
   }
   const stepNumber = Math.min(level.guideStep ?? 0, steps.length - 1);
   const step = steps[stepNumber];
-  const showExample = teaching || (legacy && step.stage === 'Build');
+  const showExample = !teaching && legacy && step.stage === 'Build';
   const field = step.stage === 'Predict' ? 'prediction' : step.stage === 'Answer' ? 'answer' : undefined;
-  const answer = !legacy ? activity : lessonFiveAnswers[current][index];
+  const answers = teaching ? (legacy ? lessonFiveAnswers : lessonSixAnswers)[current][index] : undefined;
+  const solution = answers && ({
+    Predict: answers.prediction, Run: answers.observation, Answer: answers.reflection,
+    Debug: answers.observation,
+    Inspect: 'The **hub** runs the program. The **motor** turns its drive wheel. The **drive wheel** pushes against the mat to move or turn the robot. The **yaw sensor** measures how far the robot has turned from its reference heading.',
+  } as Record<string, string>)[step.stage];
   get('missionText').innerHTML = `
-    ${teaching ? `<label for="experimentPreview">Experiment answer key</label><select id="experimentPreview">${activityExperiments().map((item, i) =>
-      `<option value="${i}" ${i === index ? 'selected' : ''}>${escape(item.title)}</option>`).join('')}</select>` :
-      ''}
+    ${teaching ? teacherExperimentPicker() : ''}
     <h2>${escape(activity.title)}</h2>
     <div class="step-card">
       <p class="step-progress" tabindex="-1">Step ${stepNumber + 1} of ${steps.length} · ${step.stage}</p>
       <p>${instructionText(step.text)}</p>
-      ${'reuse' in step && step.reuse ? '<p>Reuse blocks that match. Remove any extra blocks before Run.</p>' : ''}
+      ${solution ? modelAnswer(solution) : ''}
+      ${!teaching && 'reuse' in step && step.reuse ? '<p>Reuse blocks that match. Remove any extra blocks before Run.</p>' : ''}
       ${step.actions ? `<ol class="task-actions">${step.actions.map(action => `<li>${instructionText(action)}</li>`).join('')}</ol>` : ''}
-      ${field ? `<textarea id="studentResponse" aria-label="${step.stage}" rows="2" maxlength="400"></textarea>` : ''}
+      ${field && !teaching ? `<textarea id="studentResponse" aria-label="${step.stage}" rows="2" maxlength="400"></textarea>` : ''}
       <div class="step-actions"><button id="previousStep" type="button" ${stepNumber === 0 ? 'disabled' : ''}>Previous</button>
       <button id="nextStep" class="primary" type="button">${stepNumber < steps.length - 1 ? 'Next' : index + 1 < activityExperiments().length ? 'Next experiment' : 'Finish experiments'}</button></div>
     </div>
-    ${showExample ? `<button id="showExample" type="button">${teaching ? 'Load answer program' : 'Show me how'}</button>` : ''}
-    <p id="experimentReady" aria-live="polite"></p>
-    ${teaching ? `<details open><summary>Teacher answer</summary><dl><dt>Prediction and observation</dt><dd>${escape(answer.expected)}</dd><dt>Concept</dt><dd>${escape(answer.concept)}</dd><dt>Common mistake</dt><dd>${escape(answer.mistake)}</dd></dl></details>
-      ${activityQuiz().length ? `<details><summary>Activity quiz answers</summary>${quizKey(activityQuiz())}</details>` : ''}` : ''}`;
+    ${showExample ? '<button id="showExample" type="button">Show me how</button>' : ''}
+    ${teaching ? '' : '<p id="experimentReady" aria-live="polite"></p>'}`;
   function go(n: number) {
     level.guideStep = n;
     if (!teaching) persist();
@@ -697,6 +724,7 @@ function renderExperiment(activity: Experiment | MyExperiment) {
   button('previousStep').onclick = () => go(stepNumber - 1);
   button('nextStep').onclick = () => {
     if (stepNumber < steps.length - 1) { go(stepNumber + 1); return; }
+    if (teaching) { openTeacherExperiment(index + 1); return; }
     level.experimentIndex = index + 1;
     level.guideStep = 0;
     delete level.runNote;
@@ -707,17 +735,36 @@ function renderExperiment(activity: Experiment | MyExperiment) {
     } else finishLesson();
   };
   if (showExample) button('showExample').onclick = () => loadExample(activity);
-  if (field) {
+  if (field && !teaching) {
     const response = get<HTMLTextAreaElement>('studentResponse');
     response.value = result[field] ?? '';
     response.oninput = () => { result[field] = response.value; if (!teaching) persist(); updateExperimentReady(); };
   }
-  if (teaching) get<HTMLSelectElement>('experimentPreview').onchange = event => {
-    level.experimentIndex = Number((event.target as HTMLSelectElement).value);
-    level.guideStep = 0;
-    renderMission();
-  };
+  if (teaching) bindTeacherExperimentPicker();
   updateExperimentReady();
+}
+function referenceCode(activity?: Experiment | MyExperiment) {
+  if (activity && 'code' in activity) return activity.code;
+  if (lesson === 6) return myBlocksReference;
+  const lastExperiment = current < 5 ? experiments[current].at(-1) : undefined;
+  return exampleProgram(Math.min(current, 4), activity?.steps ?? lastExperiment?.steps);
+}
+function openTeacherExperiment(index: number) {
+  const level = record();
+  level.experimentIndex = index;
+  level.guideStep = 0;
+  level.quizStep = 0;
+  delete level.runNote;
+  if (!activeExperiment() && !activityQuiz().length) { finishLesson(); return; }
+  controller = undefined;
+  sim.reset();
+  clearTrails();
+  updateHubButtons();
+  level.code = referenceCode(activeExperiment());
+  loadCode();
+  syncSimulatorControls();
+  report('');
+  renderMission();
 }
 function loadExample(activity?: Experiment | MyExperiment) {
   const hasWork = workspace.getAllBlocks(false).some(block => block.type !== 'lab_start');
@@ -729,8 +776,7 @@ function loadExample(activity?: Experiment | MyExperiment) {
   controller = undefined;
   sim.reset();
   updateHubButtons();
-  record().code = activity && 'code' in activity ? activity.code :
-    lesson === 6 ? myBlocksReference : exampleProgram(Math.min(current, 4), activity && 'steps' in activity ? activity.steps : undefined);
+  record().code = referenceCode(activity);
   loadCode();
   if (!teaching) persist();
   report('Example loaded. Press Run Robot to test it.');
@@ -756,6 +802,11 @@ function updateExperimentReady() {
     !result.answer?.trim() ? 'Write your answer using what you saw.' : '';
 }
 function finishLesson() {
+  if (teaching) {
+    if (current < missions.length - 1) switchMission(current + 1);
+    else { welcome(); openTeacher(); }
+    return;
+  }
   if (record().complete && current < 5) switchMission(current + 1);
   else if (record().complete) showSummary();
   else completeLevel();
@@ -765,6 +816,26 @@ function renderQuiz(questions: LessonQuestion[]) {
   if (!questions.length) {
     get('missionText').innerHTML = '<p>All experiments are recorded.</p><button id="finishLesson" class="primary" type="button">Finish activity</button>';
     button('finishLesson').onclick = finishLesson;
+    return;
+  }
+  if (teaching) {
+    const index = Math.min(level.quizStep ?? 0, questions.length - 1);
+    const question = questions[index];
+    get('missionText').innerHTML = `
+      ${teacherExperimentPicker()}
+      <p class="step-progress">Question ${index + 1} of ${questions.length}</p>
+      <p class="quiz-question">${instructionText(question.question)}</p>
+      ${quizModelAnswer(question)}
+      <div class="step-actions"><button id="quizBack" type="button" ${index === 0 ? 'disabled' : ''}>Previous</button>
+      <button id="quizNext" class="primary" type="button">${index + 1 < questions.length ? 'Next' : current < missions.length - 1 ? 'Next activity' : 'Done'}</button></div>`;
+    function go(next: number) {
+      level.quizStep = next;
+      renderQuiz(questions);
+      button('quizNext').focus();
+    }
+    button('quizBack').onclick = () => go(index - 1);
+    button('quizNext').onclick = () => index + 1 < questions.length ? go(index + 1) : finishLesson();
+    bindTeacherExperimentPicker();
     return;
   }
   if (level.questionOrder?.length !== questions.length) {
@@ -782,7 +853,7 @@ function renderQuiz(questions: LessonQuestion[]) {
   }
   const i = Math.min(level.quizStep ?? 0, questions.length - 1);
   const q = questions[i];
-  const showReference = current === 5 && (teaching || level.complete);
+  const showReference = current === 5 && level.complete;
   const answers = level.questionAnswers ??= {};
   const passed = level.quizPassed ??= level.complete ? questions.map((_, j) => j) : [];
   get('missionText').innerHTML = `
@@ -794,8 +865,7 @@ function renderQuiz(questions: LessonQuestion[]) {
     <button type="submit" class="primary">Check answer</button></form>
     <div class="step-actions"><button id="quizBack" type="button" ${i === 0 ? 'disabled' : ''}>Previous</button>
     <button id="quizNext" type="button">${i < questions.length - 1 ? 'Next' : 'Finish quiz'}</button></div>
-     ${showReference ? '<button id="showExample" type="button">Show reference program</button>' : ''}
-    ${teaching ? `<details open><summary>Quiz answer key</summary>${quizKey(questions)}</details>` : ''}`;
+     ${showReference ? '<button id="showExample" type="button">Show reference program</button>' : ''}`;
   if (showReference) button('showExample').onclick = () => loadExample();
   const form = get<HTMLFormElement>('quizForm');
   form.onchange = event => {
@@ -1028,6 +1098,20 @@ button('clearProgram').onclick = () => {
 let previous = performance.now(), accumulator = 0, active: string | undefined;
 let lastDisplay = 0, priorState = sim.state;
 const status = { idle: 'Ready', running: 'Running', paused: 'Paused', stopped: 'Stopped', done: 'Finished', error: 'Check run' };
+function syncSimulatorControls() {
+  get('yaw').textContent = sim.yaw.toFixed(1) + '°';
+  get('distance').textContent = sim.travel.toFixed(1) + ' cm';
+  get('runTime').textContent = sim.time.toFixed(2) + ' s';
+  const percent = (rate: number) => Math.round(rate / (2 * sim.circumference) * 100);
+  get('speed').textContent = percent(sim.left) + ' / ' + percent(sim.right) + '%';
+  get('simState').textContent = status[sim.state];
+  get('simState').dataset.state = sim.state;
+  const canPause = sim.state === 'paused' || sim.state === 'running';
+  button('pause').disabled = !canPause;
+  setControl('pause', sim.state === 'paused');
+  button('stop').disabled = !canPause && !(controller && sim.state === 'done');
+  button('run').disabled = canPause;
+}
 function frame(now: number) {
   const step = 1 / 60;
   if (inLab && sim.state === 'running') {
@@ -1042,17 +1126,7 @@ function frame(now: number) {
     }
     if (now - lastDisplay > 80 || sim.state !== priorState) {
       lastDisplay = now;
-      get('yaw').textContent = sim.yaw.toFixed(1) + '°';
-      get('distance').textContent = sim.travel.toFixed(1) + ' cm';
-      get('runTime').textContent = sim.time.toFixed(2) + ' s';
-      const percent = (rate: number) => Math.round(rate / (2 * sim.circumference) * 100);
-      get('speed').textContent = percent(sim.left) + ' / ' + percent(sim.right) + '%';
-      get('simState').textContent = status[sim.state];
-      get('simState').dataset.state = sim.state;
-      button('pause').disabled = sim.state !== 'paused' && sim.state !== 'running';
-      setControl('pause', sim.state === 'paused');
-      button('stop').disabled = button('pause').disabled && !(controller && sim.state === 'done');
-      button('run').disabled = sim.state === 'running' || sim.state === 'paused';
+      syncSimulatorControls();
       if (sim.state !== priorState && (sim.state === 'done' || sim.state === 'error')) finishRun();
       priorState = sim.state;
     }

@@ -29,6 +29,11 @@
 #teacherProgress { overflow-x: auto; }
 #teacherProgress table { width: 100%; border-collapse: collapse; margin: 8px 0; }
 #teacherProgress th, #teacherProgress td { text-align: left; padding: 6px; border-bottom: 1px solid var(--border); }
+#experimentPreview { display: block; max-width: 100%; margin-bottom: 10px; }
+.model-answer { border-left: 3px solid #6752b4; background: #f3efff; padding: 8px 10px; margin: 6px 0 10px; }
+.model-answer-label { display: block; color: #412e82; font-size: .8rem; margin-bottom: 3px; }
+.model-answer p { margin: 0; }
+.model-answer p + p { margin-top: 6px; }
 #studentForm { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 #studentForm input { display: block; }
 .lesson-chooser {
