@@ -63,6 +63,19 @@ function label(parent: T.Object3D, value: string, position: P, color: string, wi
   const plane = mesh(parent, new T.PlaneGeometry(width, width * 0.3125), new T.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }), position);
   plane.rotation.x = -Math.PI / 2;
 }
+export const robotComponents = {
+  hub: ['Hub', 'Runs the program and sends commands to the motors.'],
+  yaw: ['Yaw sensor marker', 'The sensor inside the hub measures how far the robot turns about its vertical axis.'],
+  motorA: ['Motor A', 'Turns the left drive wheel when viewed from behind the robot.'],
+  motorE: ['Motor E', 'Turns the right drive wheel when viewed from behind the robot.'],
+  leftWheel: ['Left drive wheel', 'Gets power from motor A and grips the mat to move the robot.'],
+  rightWheel: ['Right drive wheel', 'Gets power from motor E and grips the mat to move the robot.'],
+  chassis: ['Chassis', 'Holds the drive base together and keeps the parts aligned.'],
+  cable: ['Motor cable', 'Carries power and commands between the hub and motor.'],
+  caster: ['Rear caster', 'Supports the rear of the robot and rolls as the drive wheels move it.'],
+} as const;
+export type RobotComponent = keyof typeof robotComponents;
+
 function buildRobot() {
   const robot = new T.Group();
   const wheels: T.Group[] = [];
@@ -70,6 +83,7 @@ function buildRobot() {
     const wheel = new T.Group();
     wheel.position.set(side * TRACK / 2, 4.4, 0);
     wheel.userData.part = 'wheels';
+    wheel.userData.component = side < 0 ? 'leftWheel' : 'rightWheel';
     robot.add(wheel); wheels.push(wheel);
     cylinder(wheel, 4.4, 2.6, [0, 0, 0], tire, 'x', 40);
     for (let i = 0; i < 28; i++) {
@@ -91,12 +105,16 @@ function buildRobot() {
 
     const motor = new T.Group();
     motor.userData.part = 'motors'; robot.add(motor);
+    motor.userData.component = side < 0 ? 'motorA' : 'motorE';
     box(motor, [2.5, 3.3, 5.3], [side * 4.63, 4.35, 0.28], gray);
     box(motor, [2.6, 2.8, 3.8], [side * 4.63, 4.8, 1.05], cream);
     box(motor, [2.32, 0.24, 1.12], [side * 4.63, 6.31, 1.5], blue);
     label(motor, side < 0 ? 'A' : 'E', [side * 4.63, 6.45, 1.48], '#ffffff', 2.25);
     cylinder(motor, 0.49, 2.1, [side * 5.66, 4.4, 0], gray, 'x');
-    cable(robot, [[side * 4.6, 5.0, 2.97], [side * 4.6, 6.0, 4.03], [side * 3.12, 7.8, 3.98], [side * 2.75, 7.8, 2.7]]);
+    const wiring = new T.Group();
+    wiring.userData.component = 'cable';
+    robot.add(wiring);
+    cable(wiring, [[side * 4.6, 5.0, 2.97], [side * 4.6, 6.0, 4.03], [side * 3.12, 7.8, 3.98], [side * 2.75, 7.8, 2.7]]);
 
     beam(robot, 13, [side * 3.3, 2.7, 0.4], cyan, Math.PI / 2);
     beam(robot, 11, [side * 4.65, 2.55, -0.35], pink, Math.PI / 2, true);
@@ -107,12 +125,16 @@ function buildRobot() {
   }
   for (const z of [-6.2, -4.8, 5.5, 6.65]) beam(robot, 9, [0, 2.6, z], z < 0 ? pink : cyan, 0, true);
   for (const x of [-2.8, 2.8]) {
-    cylinder(robot, 0.67, 0.75, [x, 1.8, 5.9], gray);
-    mesh(robot, new T.SphereGeometry(0.76, 14, 10), dark, [x, 0.78, 5.9]);
+    const caster = new T.Group();
+    caster.userData.component = 'caster';
+    robot.add(caster);
+    cylinder(caster, 0.67, 0.75, [x, 1.8, 5.9], gray);
+    mesh(caster, new T.SphereGeometry(0.76, 14, 10), dark, [x, 0.78, 5.9]);
   }
   box(robot, [6.1, 0.8, 5.6], [0, 5.42, -0.56], dark);
   const hub = new T.Group();
   hub.userData.part = 'hub'; robot.add(hub);
+  hub.userData.component = 'hub';
   box(hub, [6.1, 2.1, 5.8], [0, 6.7, -0.45], yellow);
   box(hub, [5.9, 0.44, 5.56], [0, 7.91, -0.45], cream);
   box(hub, [3.45, 0.12, 2.75], [0, 8.16, -1.02], dark);
@@ -130,13 +152,15 @@ function buildRobot() {
   }
   const gyro = cylinder(robot, 0.62, 0.16, [2.05, 8.19, 1.43], cyan);
   gyro.userData.part = 'yaw';
+  gyro.userData.component = 'yaw';
   ring(gyro, 0.37, 0.052, [0, 0.095, 0], dark, 'y');
   const heading = mesh(robot, new T.ConeGeometry(0.79, 2.55, 3), new T.MeshBasicMaterial({ color: 0xfbbf24 }), [0, 0.22, -10.2]);
   heading.rotation.x = -Math.PI / 2;
+  heading.userData.guide = true;
   return { robot, wheels };
 }
 
-export function createArena(container: HTMLElement, onPart: (part: Part) => void, showcase = false) {
+export function createArena(container: HTMLElement, onPart: (part: Part) => void, onComponent: (component: RobotComponent) => void) {
   const scene = new T.Scene();
   scene.background = new T.Color(0xdceaff);
   scene.fog = new T.Fog(0xdceaff, 145, 420);
@@ -157,8 +181,7 @@ export function createArena(container: HTMLElement, onPart: (part: Part) => void
   let myBlocks = false;
   const iso = () => {
     follow.set(0, 0, 0);
-    if (showcase) { camera.position.set(20, 23, 49); controls.target.set(0, 4, 25); }
-    else if (myBlocks) { camera.position.set(77, 86, 99); controls.target.set(22, 0, 2); }
+    if (myBlocks) { camera.position.set(77, 86, 99); controls.target.set(22, 0, 2); }
     else { camera.position.set(25, 29, 49); controls.target.set(0, 2, 19); }
     controls.update();
   };
@@ -251,6 +274,28 @@ export function createArena(container: HTMLElement, onPart: (part: Part) => void
   previousTrail.visible = false;
   clear();
   const ray = new T.Raycaster(), mouse = new T.Vector2();
+  const selectedMaterials = new Map<T.Mesh, T.MeshStandardMaterial>();
+  function highlight(component?: T.Object3D) {
+    for (const [mesh, original] of selectedMaterials) {
+      (mesh.material as T.Material).dispose();
+      mesh.material = original;
+    }
+    selectedMaterials.clear();
+    component?.traverse(object => {
+      if (!(object instanceof T.Mesh) || !(object.material instanceof T.MeshStandardMaterial)) return;
+      selectedMaterials.set(object, object.material);
+      const material = object.material.clone();
+      material.color.lerp(new T.Color(0x6bf0ff), 0.7);
+      material.emissive.setHex(0x09798a);
+      material.emissiveIntensity = 0.9;
+      object.material = material;
+    });
+    dirty = true;
+  }
+  function inspectComponent(object: T.Object3D, component: RobotComponent) {
+    highlight(object);
+    onComponent(component);
+  }
   let downX = 0, downY = 0;
   renderer.domElement.addEventListener('pointerdown', e => { downX = e.clientX; downY = e.clientY; });
   renderer.domElement.addEventListener('click', e => {
@@ -259,6 +304,16 @@ export function createArena(container: HTMLElement, onPart: (part: Part) => void
     mouse.set((e.clientX - bounds.left) / bounds.width * 2 - 1, 1 - (e.clientY - bounds.top) / bounds.height * 2);
     ray.setFromCamera(mouse, camera);
     for (const hit of ray.intersectObject(robot, true)) {
+      if (myBlocks) {
+        if (hit.object.userData.guide) continue;
+        // Flat decals have transparent areas. Pick the visible geometry beneath them.
+        if (hit.object instanceof T.Mesh && hit.object.geometry.type === 'PlaneGeometry') continue;
+        for (let object: T.Object3D | null = hit.object; object && object !== robot; object = object.parent) {
+          if (object.userData.component) { inspectComponent(object, object.userData.component); return; }
+        }
+        inspectComponent(hit.object, 'chassis');
+        return;
+      }
       for (let object: T.Object3D | null = hit.object; object && object !== robot; object = object.parent) {
         if (object.userData.part) { onPart(object.userData.part as Part); return; }
       }
@@ -278,11 +333,25 @@ export function createArena(container: HTMLElement, onPart: (part: Part) => void
     setCourse(enabled: boolean) {
       if (myBlocks === enabled) return;
       myBlocks = enabled;
+      highlight();
       course.visible = enabled;
       driving.visible = !enabled;
       iso();
     },
     iso, top, clear,
+    clearSelection: () => highlight(),
+    selectComponent(component: RobotComponent) {
+      let selected: T.Object3D | undefined;
+      robot.traverse(child => { if (child.userData.component === component) selected = child; });
+      if (selected) inspectComponent(selected, component);
+    },
+    inspect(component?: RobotComponent) {
+      controls.target.copy(robot.position).add(new T.Vector3(0, 4, 0));
+      const side = component === 'motorA' || component === 'leftWheel' ? -1 : 1;
+      const angle = new T.Vector3(side * 17, 15, 22).applyAxisAngle(new T.Vector3(0, 1, 0), robot.rotation.y);
+      camera.position.copy(controls.target).add(angle);
+      controls.update();
+    },
     zoom(factor: number) {
       const offset = camera.position.clone().sub(controls.target);
       offset.setLength(T.MathUtils.clamp(offset.length() * factor, controls.minDistance, controls.maxDistance));
@@ -300,7 +369,7 @@ export function createArena(container: HTMLElement, onPart: (part: Part) => void
       wheels[0].rotation.x = left;
       wheels[1].rotation.x = right;
       if (trailEnabled && Math.hypot(sim.pose.x - lastX, sim.pose.z - lastZ) > 0.14) addPoint(sim.pose.x, sim.pose.z);
-      if (!showcase) {
+      {
         const dx = sim.pose.x, dz = sim.pose.z - START.z;
         const distance = Math.hypot(dx, dz);
         const fraction = distance > 24 ? (distance - 24) / distance : 0;

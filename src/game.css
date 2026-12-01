@@ -31,6 +31,57 @@
 #teacherProgress th, #teacherProgress td { text-align: left; padding: 6px; border-bottom: 1px solid var(--border); }
 #studentForm { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 #studentForm input { display: block; }
+.lesson-chooser {
+  max-width: 720px;
+  margin: clamp(24px, 6vh, 64px) auto;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.lesson-chooser .welcome-copy { padding: clamp(18px, 4vw, 38px); }
+.lesson-chooser h1 { font-size: clamp(1.65rem, 4vw, 2.25rem); margin: 0 0 16px; }
+.lesson-chooser #startForm { margin-top: 18px; }
+[data-lesson="6"] #xp,
+[data-lesson="6"] .brandmark,
+[data-lesson="6"] .brief-main,
+[data-lesson="6"] .mission > .feedback,
+[data-lesson="6"] .arena-legend,
+[data-lesson="6"] #editorTitle,
+[data-lesson="6"] #arenaTitle { display: none; }
+[data-lesson="6"] #lessonProgress {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 10px;
+}
+.activity-label { display: flex; align-items: center; gap: 6px; }
+.activity-label select { max-width: min(60vw, 260px); }
+.progress-reading { display: flex; gap: 8px; align-items: center; flex: 1 1 150px; font-variant-numeric: tabular-nums; }
+.progress-reading progress { width: 100%; height: 10px; accent-color: var(--accent); }
+.progress-reading output { min-width: 3.4ch; text-align: right; }
+[data-lesson="6"] .lab-grid { grid-template-columns: minmax(225px, .85fr) minmax(315px, 1.55fr) minmax(285px, 1.15fr); gap: 10px; }
+[data-lesson="6"] .mission { border-top: 1px solid var(--border); }
+[data-lesson="6"] #missionText > h2 { margin: 0 0 8px; font-size: 1.15rem; }
+[data-lesson="6"] .step-card { border: 0; background: transparent; padding: 0; }
+[data-lesson="6"] .step-card > p { margin: 8px 0; }
+.task-actions { margin: 8px 0; padding-left: 1.45rem; }
+.task-actions li + li { margin-top: 5px; }
+[data-lesson="6"] .card-head { min-height: 38px; padding: 4px 8px; }
+[data-lesson="6"] .editor .card-head { justify-content: flex-end; gap: 6px; }
+[data-lesson="6"] #workspace, [data-lesson="6"] #arena { height: clamp(375px, 59vh, 750px); }
+[data-lesson="6"] :is(.runbar, .hub-buttons) button { min-width: 42px; min-height: 38px; padding: 4px 8px; font-size: 1.1rem; }
+#programMessage { padding: 6px 10px; margin: 0; color: #81322a; font-size: .88rem; }
+[data-lesson="6"] .telemetry > div { position: relative; }
+.reading-help { position: absolute; inset: 0; width: 100%; background: transparent; border: 0; border-radius: 4px; }
+.reading-help:hover:not(:disabled) { background: #5036dc0d; }
+.reading-help:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#inspection { padding: 7px 10px; border-top: 1px solid var(--border); font-size: .86rem; }
+#inspection label { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#componentDescription { margin: 6px 0 0; }
+@media (max-width: 1050px) {
+  [data-lesson="6"] .lab-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  [data-lesson="6"] .lab-grid { grid-template-columns: minmax(0, 1fr); }
+  [data-lesson="6"] #arena { height: 350px; }
+}
 .game-stats { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 7px; }
 .game-stats button { padding: 5px 9px; background: #35366a; color: white; border-color: #56578e; }
 .game-stats button:hover:not(:disabled) { background: #494a88; }
@@ -40,21 +91,6 @@
 .primary { background: #5036dc; border-color: #5036dc; color: white; }
 .primary:hover:not(:disabled) { background: #4026c3; border-color: #4026c3; }
 #welcome { max-width: 1350px; }
-.welcome-hero {
-  display: grid;
-  grid-template-columns: minmax(0, .93fr) minmax(0, 1.07fr);
-  min-height: 445px;
-  overflow: hidden;
-  border: 1px solid #dbdfff;
-  border-radius: 22px;
-  background: #fff;
-  box-shadow: 0 8px 28px #252d6010;
-}
-.welcome-copy { padding: clamp(22px, 4vw, 52px); }
-.welcome-copy .eyebrow { color: #5036dc; font-size: .87rem; }
-.welcome-copy h1 { font-size: clamp(2.6rem, 5vw, 5rem); color: #241958; margin: 8px 0 12px; }
-.welcome-copy p { color: var(--muted); }
-.welcome-copy .duration { font-weight: 800; color: #4d35c3; margin: 10px 0 14px; }
 #startForm { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 #startForm label, .teacher-settings label { font-weight: 700; }
 #startForm input:not([type=checkbox]), .teacher-settings input:not([type=checkbox]), .prediction textarea {
@@ -71,22 +107,6 @@
 .mode-choice { grid-column: 1 / -1; }
 #start { grid-column: 1 / -1; font-size: 1.1rem; min-height: 44px; }
 .teacher-link { margin-top: 12px; color: #4d35c3; }
-#showcase { position: relative; min-height: 300px; overflow: hidden; background: #dceaff; }
-#showcase canvas { position: absolute; inset: 0; display: block; touch-action: pan-y; }
-.hero-caption {
-  position: absolute;
-  bottom: 18px;
-  left: 18px;
-  background: #faffffed;
-  border: 1px solid #d7e1ff;
-  border-radius: 10px;
-  padding: 8px 12px;
-  display: grid;
-  gap: 2px;
-  pointer-events: none;
-}
-.hero-caption b { letter-spacing: .07em; font-size: .77rem; color: #453bb1; }
-.hero-caption span { color: var(--muted); font-size: .85rem; }
 .map-title { margin: 18px 0 8px; }
 .level-map { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 7px; }
 .map-node {
@@ -188,9 +208,7 @@ dialog::backdrop { background: #20184d99; }
   .level-map { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 680px) {
-  .welcome-hero, .lab-grid, #briefDetails { grid-template-columns: minmax(0, 1fr); }
-  .welcome-copy { order: 2; }
-  #showcase { min-height: 240px; }
+  .lab-grid, #briefDetails { grid-template-columns: minmax(0, 1fr); }
   .level-map { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #identity { display: none; }
   #workspace, #arena { height: 380px; }

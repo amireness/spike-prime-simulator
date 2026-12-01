@@ -2,7 +2,7 @@
 
 [Launch Robot Academy](https://amireness.github.io/spike-prime-simulator/)
 
-Program the same simulated SPIKE Prime Advanced Driving Base in two classroom lessons. Students use Blockly and a 3D testing arena on the same screen. Each guide presents one step at a time, with a block example when needed. **Previous** and **Next** let students move through the guide freely. **Show me how** loads an editable example.
+Program the same simulated SPIKE Prime Advanced Driving Base in two classroom lessons. Students use Blockly and a 3D testing arena on the same screen. **Previous** and **Next** move through the guides. In Lesson 5, **Show me how** loads an editable example. In Lesson 6, teachers can load answer programs in preview mode.
 
 ## Lessons
 
@@ -16,8 +16,9 @@ The [LEGO Education Lesson 5 reference](https://education.lego.com/en-us/lessons
 - The app always opens on **Choose a lesson**. Select either lesson and use **Resume lesson** to pick up saved work. **Change lesson** saves the current program and returns to the chooser.
 - **Switch Student** lets students create a nickname profile or resume an existing one. Each student has separate programs, progress, quiz answers and timers for both lessons. Existing browser saves are brought into a profile on first open.
 - **Student Challenge Mode** starts the selected lesson’s timer when the lab opens. The countdown continues across lesson navigation, tab changes, and reloads. Students can practice after time expires.
-- **Teacher mode** shows both lessons for each profile in this browser and exports the same report to CSV. Quiz score counts checked correct answers in the Championship Quiz. Completion percentage counts completed activities out of six. Teacher previews still have a separate workspace, with executable answers, expected behavior, explanations, common mistakes, and quiz answers.
-- In Lesson 6, open **My Blocks → Make a My Block**, name the definition, and place actions inside it. Drag the matching call from My Blocks into a start stack, a button stack, a repeat loop, or another definition. Click the definition’s name to rename it. Right-click the definition to delete it. Press **Run Robot** after editing to register the updated button stacks.
+- **Teacher mode** shows both lessons for each profile in this browser and exports the same report to CSV. Quiz score counts checked correct answers in the Championship Quiz. Lesson 6 completion tracks finished experiments and checked quiz answers and reaches 100% when the quiz is submitted. Lesson 5 completion counts finished activities out of six. Teacher previews have a separate workspace with executable answers.
+- In Lesson 6, open **My Blocks → Make a My Block**, name the definition, and place actions inside it. Drag the matching call from My Blocks into a start stack, a button stack, a repeat loop, or another definition. Click the definition’s name to rename it. Right-click the definition to delete it. Select **Run (▶)** after editing to register the updated button stacks.
+- In Lesson 6, select **Inspect** for a close-up, then select a part in the 3D view or from the **Robot component** menu. Select a telemetry reading to see what it measures. Use **3D** or **Top** to return to the course view.
 - **Pause** holds the current action. **Step** runs one action. **Stop** ends the run and disarms button events. **Reset Robot** returns the robot to the starting position and clears the trail.
 
 The arena uses an ideal differential-drive model. Positive steering turns right, negative steering turns left, and yaw wraps at ±180°. Resetting yaw sets the current facing direction to zero. Wait-until comparisons read the sensor as the robot moves. An unreachable wait stops the motors and displays feedback. Use **Top** to compare paths and distances against the mat.
