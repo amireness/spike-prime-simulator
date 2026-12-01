@@ -53,9 +53,10 @@ const reach = (sim: Simulator, distance: number) => near(sim.pose.x, START.x) &&
 const configuration: Experiment[] = [25, 50, 100].map((value, i) => ({
   title: `Drive at ${value}% speed`, steps: [guides[0].steps[0], speed(value), guides[0].steps[2], move(20)],
   edit: i ? `Change the number in set movement speed to ${value}. Leave the move at 20 cm.` : 'Explore the four parts first. Build the setup stack, then add a 20 cm move.',
-  predict: `Will a 20 cm drive at ${value}% reach the orange target? How fast do you think it will get there?`,
-  observe: 'Watch the wheel speeds and note the time shown in the run result. Check where the robot stops.',
-  question: i ? 'Compare this run with the last one. What changed, and what stayed the same?' : 'How long did the trip take? Where did the robot stop?',
+  predict: i ? `Compare two straight 20 cm moves, one at ${[25, 50][i - 1]}% and one at ${value}%. Will the second take more, less, or the same time? Choose one.` :
+    'The robot starts in the blue zone and drives 20 cm straight ahead at 25%. Will its center stop before, on, or past the orange target? Choose one.',
+  observe: 'Open **Top** and locate the center of the robot. Read **Run time** when it stops.',
+  question: 'Record **Run time** in seconds. State whether the center stopped before, on, or past the orange target.',
   goal: `Run a straight 20 cm drive with the speed set to ${value}%.`,
   check: sim => completed(sim) && sim.ports === 'A+E' && near(sim.circumference, 27.63, 0.05) &&
     sim.history.some(({ command }) => command.kind === 'ports' && command.value === 'A+E') &&
@@ -69,9 +70,12 @@ const distance: Experiment[] = [[20, 20], [10, 10], [30, 30], [30, 10], [20, 0]]
     steps: parking ? [speed(25), move(out)] : [wait(1), move(out), move(back, true)],
     edit: parking ? 'Remove the backward block. Add a Movement speed block set to 25%, then park on the orange target.' :
       `Set the forward block to ${out} cm and the backward block to ${back} cm. Keep the 1-second wait.`,
-    predict: parking ? 'Where should the center of the robot stop to park accurately?' : 'Where will the robot stop? Will it be at the start, ahead of it, or behind it?',
-    observe: parking ? 'Use Top to compare the center of the robot with the orange target.' : 'Watch where the robot turns back and where it ends. Check the orange target and blue start zone.',
-    question: parking ? 'What settings helped you park on the orange target?' : 'How far ahead of the start did the robot finish? How do you know?',
+    predict: parking ? 'The robot drives 20 cm forward from the blue start zone at 25% speed. If you double the speed and keep the distance at 20 cm, will the stopping position change? Write yes or no.' :
+      `The robot drives ${out} cm forward and ${back} cm backward. Where will its center stop relative to the start? Write “at the start” or give a distance in cm and say ahead or behind.`,
+    observe: parking ? 'In **Top** view, compare the center of the robot with the center of the orange target.' :
+      'In **Top** view, watch where the robot reverses and where it stops. Read **Distance** at the end.',
+    question: parking ? 'Did the centers line up? Write yes or no. Record the speed in percent and the distance in cm.' :
+      'Record **Distance** in cm. Then state where the robot stopped relative to the blue start zone.',
     goal: parking ? 'Park within 0.5 cm of the orange target.' : `Drive forward ${out} cm and backward ${back} cm in the same run.`,
     check: sim => completed(sim) && reach(sim, out - back) && (parking
       ? Math.hypot(sim.pose.x - START.x, sim.pose.z - (START.z - 20)) <= 0.5
@@ -81,9 +85,9 @@ const distance: Experiment[] = [[20, 20], [10, 10], [30, 30], [30, 10], [20, 0]]
 const steering: Experiment[] = [0, 25, -25, 50, -50, 100, -100].map(value => ({
   title: `Steering ${value}`, steps: [curve(value)],
   edit: `Enter ${value} in the steering box. Keep the rotation count at 2 so you can compare runs.`,
-  predict: 'Will the robot go straight, curve left, curve right, or spin in place? Which way?',
-  observe: 'Use Top to see the green trail. The purple trail shows the last run that left a path. For a spin, watch yaw and the wheels.',
-  question: 'What path did the robot make? What do you think each wheel was doing?',
+  predict: `A **Move with steering** block uses steering ${value} for 2 rotations. Choose the path you expect: straight, curve left, curve right, spin left, or spin right.`,
+  observe: 'Open **Top** to see the green trail. If the robot stays in one spot, watch which way its heading arrow turns.',
+  question: 'Describe the observed path using one label: straight, curve left, curve right, spin left, or spin right. Record the final yaw in degrees.',
   goal: `Run a steering move at ${value} for 2 rotations.`,
   check: sim => completed(sim) && sim.history.some(({ command, before, after }) =>
     command.kind === 'move' && command.steering === value && near(Math.max(Math.abs(after.left - before.left), Math.abs(after.right - before.right)), 2, 0.05)),
@@ -93,9 +97,11 @@ const yawRuns: Experiment[] = [[45, 50, 0], [90, 50, 0], [135, 50, 0], [-90, 50,
   steps: turns(degrees, value, !!timing, true),
   edit: timing ? `Set speed to ${value}%. Use a plain wait of 0.4 seconds between start moving and stop moving.` :
     `Set speed to ${value}%, steering to ${degrees < 0 ? '-100' : '100'}, and wait until yaw = ${degrees}.`,
-  predict: timing ? 'Where will the robot point after 0.4 seconds at this speed?' : 'Which way will the robot turn? What yaw number should it stop near?',
-  observe: 'Watch the heading arrow, the yaw number, and the motor speeds at the stop.',
-  question: timing ? 'What was the final yaw? How did speed affect the result of the timed turn?' : 'What final yaw did you see? How close was it to the target?',
+  predict: timing ? `With steering +100 and speed ${value}%, the robot turns for 0.4 seconds. Estimate its final yaw in degrees.` :
+    `The program uses steering ${degrees < 0 ? '−100' : '+100'} and stops when yaw reaches ${degrees}°. Will the center move across the mat during the turn? Write yes or no.`,
+  observe: 'In **Top** view, watch the center and heading arrow. Read **Yaw angle** when the motors stop.',
+  question: timing ? 'Record the final **Yaw angle** in degrees. How many degrees does it differ from your estimate?' :
+    `Record the final **Yaw angle** in degrees, including its sign. How many degrees away from ${degrees}° did it stop?`,
   goal: timing ? `Run a turn at ${value}% with a 0.4-second wait.` : `Use yaw to stop near ${degrees}° at ${value}% speed.`,
   check: sim => completed(sim) && hasSpeed(sim, value) && Math.abs(sim.yaw) > 5 && (timing
     ? sim.history.some(({ command, before, after }) => command.kind === 'wait' && near(command.value, 0.4, 0.001) && after.yaw > before.yaw)
@@ -105,29 +111,35 @@ const official = guides[4].steps;
 const replace = (index: number, step: Step) => official.map((original, i) => i === index ? step : original);
 const finalRuns: Experiment[] = [
   { title: 'Build the official program', steps: official, edit: 'Build every block in order, or use Show me how to check your stack.',
-    predict: 'List the big moves you expect to see in order.', observe: 'Watch the delay, the trip out and back, the left curve, then the two yaw-controlled turns.',
-    question: 'Name three things you saw the robot do, in order.', goal: 'Run the trip out and back, the left curve, and both yaw-controlled turns.',
+    predict: 'The full program opens with a 1-second wait, then drives out and back. Where will the center be just before the steering move begins? Give its position relative to the blue start zone.',
+    observe: 'Watch the two straight moves, the steering move, and the two turns. Use **Top** to follow the trail.',
+    question: 'After the steering move, which way did the robot turn first? Record the final **Yaw angle** in degrees.', goal: 'Run the trip out and back, the left curve, and both yaw-controlled turns.',
     check: sim => validate(4, sim, 0).ok },
   { title: 'Change the speed', steps: replace(1, speed(75)), edit: 'In the full test, change speed from 50% to 75%. Leave the other blocks alone.',
-    predict: 'Will the route change, or will the same moves take a different amount of time?', observe: 'Compare the route and run time with the official test.',
-    question: 'What changed at 75% speed? What stayed about the same?', goal: 'Run the full test at 75%.',
+    predict: 'In the full driving program, only the speed changes from 50% to 75%. Will the 20 cm forward move take more, less, or the same time? Choose one.',
+    observe: 'Watch the first straight move and read **Run time** when the full program stops.',
+    question: 'Record the total **Run time** in seconds at 75%. At the end of the first straight move, was the center before, on, or past the orange target?', goal: 'Run the full test at 75%.',
     check: sim => completed(sim) && moveAtSpeed(sim, 75, 20) && sim.travel > 350 && sim.history.filter(entry => entry.sensor).length === 2 },
   { title: 'Change the opening wait', steps: replace(3, wait(2)), edit: 'Return speed to 50%. Change only the opening wait from 1 to 2 seconds.',
-    predict: 'Which part of the run will take longer?', observe: 'Watch how long the robot waits before the first move.',
-    question: 'Did the opening delay change any of the driving distances?', goal: 'Run the full test with a 2-second opening pause.',
+    predict: 'In the full driving program, the opening wait changes from 1 second to 2 seconds. The Move blocks stay the same. Will the longer wait change the distance of the first straight move? Write yes or no.',
+    observe: 'Watch the robot during the opening wait and at the end of the first straight move.',
+    question: 'Record the new **Run time** in seconds. Did the first straight move reach the orange target? Write yes or no.', goal: 'Run the full test with a 2-second opening pause.',
     check: sim => completed(sim) && sim.history.some(({ command, before }) => command.kind === 'wait' && near(command.value, 2, 0.01) && before.travel === 0) && sim.travel > 350 && sim.history.filter(entry => entry.sensor).length === 2 },
   { title: 'Change the curve', steps: replace(6, curve(-25, 20)), edit: 'Return the wait to 1 second. Change steering on the 20-rotation move from -40 to -25.',
-    predict: 'Will the left curve get tighter or wider?', observe: 'Compare the curve with the official run.',
-    question: 'What happened to the shape of the curve?', goal: 'Run the full test with the 20-rotation curve set to -25.',
+    predict: 'A **Move with steering** block uses 20 rotations. If steering changes from −40 to −25, will the curve get tighter or wider? Choose one.',
+    observe: 'In **Top** view, follow the curve after the robot returns from the first straight trip.',
+    question: 'Did the 20-rotation move curve left or right? Record the steering value you tested, including its sign.', goal: 'Run the full test with the 20-rotation curve set to -25.',
     check: sim => completed(sim) && sim.history.some(({ command }) => command.kind === 'move' && command.steering === -25 && command.amount === 20) && sim.history.filter(entry => entry.sensor).length === 2 },
   { title: 'Debug 1 · Find the motor problem', steps: [{ ...guides[0].steps[0], example: 'set movement motors to [A + B]', instruction: 'Leave A + B for this diagnostic run.', block: { type: 'lab_ports', fields: { VALUE: 'A+B' } } }, move(20)],
     edit: 'Load or build this short broken program. Leave the suspicious motor setting in place for one run.',
-    predict: 'What will the robot do with these two ports selected?', observe: 'Watch the robot and read the run feedback.',
-    question: 'Which setting caused the drive to fail?', goal: 'Run the broken test with ports A + B so you can see the fault.',
+    predict: 'The movement motors are set to A and B. The next block asks the robot to move forward 20 cm. Will the robot reach the orange target? Write yes or no.',
+    observe: 'Watch the robot and read the message under the programming controls.',
+    question: 'Record **Distance** in cm. Name the block and the port setting that caused the fault.', goal: 'Run the broken test with ports A + B so you can see the fault.',
     check: sim => sim.state === 'error' && sim.ports === 'A+B' && sim.program[sim.index]?.kind === 'move' },
   { title: 'Debug 1 · Fix the motor problem', steps: [guides[0].steps[0], move(20)], edit: 'Switch the port menu from A + B to A + E.',
-    predict: 'What should happen after you fix the ports?', observe: 'Watch the robot travel to the target.',
-    question: 'How did your repair change the run?', goal: 'Drive 20 cm with A + E selected.',
+    predict: 'Change the movement motor ports from A and B to A and E. The **Move** block still asks for 20 cm forward. Predict the final **Distance** reading in cm.',
+    observe: 'Read **Distance** at the end of the run. In **Top** view, find the center of the robot.',
+    question: 'Write the two ports you used. Record the observed **Distance** in cm.', goal: 'Drive 20 cm with A + E selected.',
     check: sim => completed(sim) && sim.ports === 'A+E' && reach(sim, 20) },
   { title: 'Debug 2 · Find the comparison problem', steps: turns(90).map((step, i) => i === 3 ? {
       ...step, comparison: { operator: '<', threshold: 90 }, block: { type: 'lab_until', inputs: { COND: { block: { type: 'lab_lt', inputs: {
@@ -135,36 +147,38 @@ const finalRuns: Experiment[] = [
       } } } } },
     } : step),
     edit: 'Load or build this short broken program. Keep the less-than sign while testing.',
-    predict: 'Is yaw already less than 90 at the start?', observe: 'See how much the robot turns before it stops.',
-    question: 'Why did the wait end immediately?', goal: 'Run the test that checks yaw < 90 during a right turn.',
+    predict: 'The robot sets yaw to 0°, starts turning right, and uses **Wait until** with **Yaw angle < 90**. Will the robot turn through about 90° before stopping? Write yes or no.',
+    observe: 'Watch the heading arrow and read **Yaw angle** when the robot stops.',
+    question: 'Record the final yaw in degrees. Explain whether the comparison was already true at 0°.', goal: 'Run the test that checks yaw < 90 during a right turn.',
     check: sim => completed(sim) && Math.abs(sim.yaw) < 5 && sim.history.some(({ command }) => command.kind === 'until' && command.condition.op === 'lt') },
   { title: 'Debug 2 · Fix the comparison', steps: turns(90), edit: 'Replace the < comparison with > from Operators. Put yaw on the left and 90 on the right.',
-    predict: 'When will the new comparison turn true?', observe: 'Look for a right turn that stops just beyond 90°.',
-    question: 'How did changing one sign fix the turn?', goal: 'Use the yaw reading to stop just past 90°.',
+    predict: 'The earlier right-turn program used **Yaw angle < 90**. This run uses **Yaw angle > 90** instead. Will the robot turn through a larger, smaller, or equal angle? Choose one.',
+    observe: 'Read **Yaw angle** before Run and after the motors stop.',
+    question: 'Record the stopping yaw in degrees. Explain why **Yaw angle > 90** keeps the program waiting at 0°.', goal: 'Use the yaw reading to stop just past 90°.',
     check: sim => completed(sim) && sim.yaw > 90 && sim.yaw < 98 && sim.history.some(entry => entry.sensor) },
 ];
 export const experiments = [configuration, distance, steering, yawRuns, finalRuns];
 
 export const comprehension: LessonQuestion[][] = [
   [
-    { question: 'Which part runs the program?', options: ['The hub', 'A wheel', 'The yaw sensor'], explanation: 'The hub is the robot’s computer.' },
-    { question: 'Which ports drive the wheels?', options: ['A + E', 'A + B', 'C + D'], explanation: 'The two drive motors plug into A and E.' },
-    { question: 'What changed when you increased speed for the same 20 cm move?', options: ['The time it took', 'The target distance', 'The motor ports'], explanation: 'Speed changes how fast the robot reaches the same target.' },
+    { question: 'Which part of the SPIKE Prime driving base runs the Blockly program?', options: ['The hub', 'A wheel', 'The yaw sensor'], explanation: 'The hub is the robot’s computer.' },
+    { question: 'Which pair of hub ports connects to the two drive motors on this base?', options: ['A + E', 'A + B', 'C + D'], explanation: 'The two drive motors plug into A and E.' },
+    { question: 'You run the same 20 cm forward move at 25% and then at 50%. Which measurement changes?', options: ['The time it took', 'The target distance', 'The motor ports'], explanation: 'Speed changes how fast the robot reaches the same target.' },
   ],
   [
-    { question: 'Where do you end after 10 cm forward and 10 cm backward?', options: ['At the start', '10 cm ahead', '20 cm ahead'], explanation: 'Equal distances in opposite directions cancel.' },
-    { question: 'Where do you stop after 30 cm forward and 10 cm backward?', options: ['20 cm ahead of the start', '40 cm ahead', '10 cm behind'], explanation: 'Subtract the backward distance from the forward distance.' },
-    { question: 'What distance parks the robot at the orange target?', options: ['20 cm forward', '20 cm backward', '30 cm forward'], explanation: 'The orange target is 20 cm in front of the start.' },
+    { question: 'The robot drives 10 cm forward, then 10 cm backward along the same line. Where does its center stop relative to the start?', options: ['At the start', '10 cm ahead', '20 cm ahead'], explanation: 'Equal distances in opposite directions cancel.' },
+    { question: 'The robot drives 30 cm forward, then 10 cm backward along the same line. Where does its center stop relative to the start?', options: ['20 cm ahead of the start', '40 cm ahead', '10 cm behind'], explanation: 'Subtract the backward distance from the forward distance.' },
+    { question: 'The robot starts at the blue zone facing the orange target, 20 cm away. Which **Move** setting parks it at the target?', options: ['20 cm forward', '20 cm backward', '30 cm forward'], explanation: 'The orange target is 20 cm in front of the start.' },
   ],
   [
-    { question: 'What happens at steering 0?', options: ['Both wheels drive forward equally', 'Both wheels stop', 'One wheel reverses'], explanation: 'Equal forward speeds make a straight path.' },
-    { question: 'Which sign steers left?', options: ['Negative', 'Positive', 'Zero'], explanation: 'Negative steering slows the left wheel or reverses it.' },
-    { question: 'What do the wheels do at +100?', options: ['Turn at equal speeds in opposite directions', 'Turn forward together', 'Stop together'], explanation: 'Opposite wheel directions spin the robot in place.' },
+    { question: 'A **Move with steering** block uses steering 0 at 50% speed. How do the drive wheels turn during the move?', options: ['Both wheels drive forward equally', 'Both wheels stop', 'One wheel reverses'], explanation: 'Equal forward speeds make a straight path.' },
+    { question: 'Which type of steering value makes the robot turn left?', options: ['Negative', 'Positive', 'Zero'], explanation: 'Negative steering slows the left wheel or reverses it.' },
+    { question: 'The robot uses steering +100 at 50% speed. How do its two wheels turn?', options: ['Turn at equal speeds in opposite directions', 'Turn forward together', 'Stop together'], explanation: 'Opposite wheel directions spin the robot in place.' },
   ],
   [
-    { question: 'What does resetting yaw change?', options: ['Which heading counts as zero', 'The robot’s position', 'The motor ports'], explanation: 'Resetting yaw uses the current heading as the new reference.' },
-    { question: 'Which comparison is true just past 135° on a right turn?', options: ['yaw > 135', 'yaw < 135', 'yaw < 0'], explanation: 'Right turns increase yaw.' },
-    { question: 'What happens to a timed turn if you lower speed?', options: ['It turns through a smaller angle', 'It always stops at the same angle', 'It automatically switches direction'], explanation: 'A slower robot turns less in the same time.' },
-    { question: 'Why use wait until yaw > 90 instead of a fixed time?', options: ['The robot checks its actual heading', 'The robot skips the stop block', 'The robot always uses full speed'], explanation: 'The angle controls when the program continues, even if the speed changes.' },
+    { question: 'The robot is facing right when **Set yaw angle to 0** runs. What does this block change?', options: ['Which heading counts as zero', 'The robot’s position', 'The motor ports'], explanation: 'Resetting yaw uses the current heading as the new reference.' },
+    { question: 'The robot turns right from 0° until yaw reads 136°. Which comparison is true at 136°?', options: ['yaw > 135', 'yaw < 135', 'yaw < 0'], explanation: 'Right turns increase yaw.' },
+    { question: 'The robot turns in place for 0.4 seconds. You lower the motor speed but keep the same wait. How does the angle turned change?', options: ['It turns through a smaller angle', 'It always stops at the same angle', 'It automatically switches direction'], explanation: 'A slower robot turns less in the same time.' },
+    { question: 'The robot turns right from 0°. Why use **Wait until** with **Yaw angle > 90** before **Stop moving** instead of waiting a fixed time?', options: ['The robot checks its actual heading', 'The robot skips the stop block', 'The robot always uses full speed'], explanation: 'The angle controls when the program continues, even if the speed changes.' },
   ],
 ];
