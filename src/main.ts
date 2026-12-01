@@ -9,6 +9,7 @@ import { experiments, comprehension, type Experiment, type LessonQuestion } from
 import { myExperiments, myBlocksReference, myQuiz, blockLabel, type MyExperiment } from './my-blocks-lesson';
 import type { Block } from './guides';
 import { lessonFiveAnswers } from './teacher';
+import { setupOffline } from './offline';
 import './style.css';
 import './game.css';
 
@@ -21,7 +22,9 @@ const championship = () => lesson === 5 ? championQuiz : myQuiz;
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
   <header class="masthead">
-    <button id="home" class="brand" type="button"><span class="brandmark" aria-hidden="true">✦</span><span>Home</span></button>
+    <button id="home" class="brand" type="button" hidden><span class="brandmark" aria-hidden="true">✦</span><span>Change lesson</span></button>
+    <button id="switchStudent" type="button">Switch Student</button>
+    <span id="offlineStatus" role="status" hidden></span>
     <div id="gameStats" class="game-stats" hidden>
       <span id="identity"></span><span id="xp" class="stat"></span>
       <span id="timer" class="stat" role="timer" hidden></span>
@@ -34,12 +37,12 @@ app.innerHTML = `
         <p class="eyebrow">ROBOT ACADEMY</p><h1>Choose a lesson</h1>
         <nav id="lessonSelect" class="lesson-select" aria-label="Lessons"></nav>
         <form id="startForm">
-          <label>Your name<input id="studentName" maxlength="30" required autocomplete="given-name" placeholder="e.g. Alex"></label>
+          <label>Student nickname<input id="studentName" maxlength="30" required autocomplete="off" placeholder="e.g. Alex"></label>
           <label>Robot name<input id="robotName" maxlength="24" required placeholder="e.g. Bolt"></label>
           <label class="mode-choice"><input id="timedChoice" type="checkbox" checked> Student Challenge Mode</label>
           <button id="start" type="submit" class="primary">Start lesson</button>
         </form>
-        <button id="teacher" type="button" class="teacher-link">Teacher mode</button> <button id="newSession" type="button" class="quiet">New student session</button>
+        <button id="teacher" type="button" class="teacher-link">Teacher mode</button>
       </div>
       <div id="showcase"><div class="hero-caption"><b>ADVANCED DRIVING BASE</b><span>SPIKE Prime</span></div></div>
     </section>
@@ -71,7 +74,15 @@ app.innerHTML = `
   </main>
   <dialog id="celebration"><div class="confetti" aria-hidden="true"></div><div class="modal-inner"><div id="earnedIcon" class="earned-icon" aria-hidden="true"></div><p class="eyebrow">BADGE EARNED</p><h2>ACTIVITY COMPLETE</h2><p id="earnedBadge"></p><p id="earnedDetails"></p><div class="modal-actions"><button id="keepPractice" type="button">Keep practicing</button><button id="celebrateNext" class="primary" type="button">Next activity</button></div></div></dialog>
   <dialog id="summary"><div class="modal-inner"><p class="eyebrow">ADVENTURE RESULTS</p><h2 id="summaryTitle"></h2><div id="summaryBody"></div><div class="modal-actions"><button id="summaryClose" class="primary" type="button">Continue practice</button></div></div></dialog>
+  <dialog id="studentPanel"><div class="modal-inner"><h2>Switch Student</h2>
+    <div id="studentList" class="teacher-levels"></div>
+    <form id="studentForm"><label>New student nickname <input id="newNickname" maxlength="30" required autocomplete="off"></label>
+    <button class="primary" type="submit">Create student profile</button></form>
+    <div class="modal-actions"><button id="studentClose" type="button">Close</button></div>
+  </div></dialog>
   <dialog id="teacherPanel"><div class="modal-inner"><p class="eyebrow">INSTRUCTOR TOOLS</p><h2>Teacher mode</h2>
+    <h3>Student progress on this device</h3><div id="teacherProgress"></div>
+    <button id="exportResults" type="button">Download CSV</button>
     <p>Settings apply on this browser. Previews have their own workspace.</p>
     <div class="teacher-settings"><label>Challenge duration (minutes)<input id="teacherDuration" type="number" min="1" max="180" required></label>
     <label><input id="teacherSound" type="checkbox"> Celebration sound</label><button id="saveSettings" class="primary" type="button">Save settings</button></div>
@@ -85,7 +96,8 @@ const button = (id: string) => get<HTMLButtonElement>(id);
 const input = (id: string) => get<HTMLInputElement>(id);
 const dialog = (id: string) => get<HTMLDialogElement>(id);
 const legacyKey = 'spike-prime-lab-v1';
-const lessonKey = (number: 5 | 6) => 'robot-academy-lesson-' + number;
+const lessons = [5, 6] as const;
+type Lesson = typeof lessons[number];
 type MissionSave = {
   code?: object; complete: boolean; attempts: number; hints: number; inspected: Part[]; started: number;
   best?: number; elapsed?: number; bonus?: boolean; improved?: boolean; experimentIndex?: number; observations?: { prediction?: string; answer?: string; result?: string }[];
@@ -102,18 +114,45 @@ function read<T>(key: string, fallback: T): T {
 }
 const fresh = (): MissionSave => ({ complete: false, attempts: 0, hints: 0, inspected: [], started: 0 });
 const defaultSave = (): Save => ({ current: 0, missions: missions.map(fresh) });
-function loadLesson(number: 5 | 6) {
-  const legacy = number === 5 ? read(legacyKey, defaultSave()) : defaultSave();
-  const loaded = read(lessonKey(number), legacy);
-  return loaded.missions?.length === missions.length && missions[loaded.current] ? loaded : defaultSave();
+type Profile = { id: string; nickname: string };
+const profilesKey = 'robot-academy-profiles';
+const activeKey = 'robot-academy-active-profile';
+const profileLessonKey = (id: string, number: Lesson) => `robot-academy-profile-${id}-lesson-${number}`;
+const profileSelectionKey = (id: string) => `robot-academy-profile-${id}-selected-lesson`;
+const validSave = (value: Save | undefined) =>
+  value?.missions?.length === missions.length && missions[value.current] ? value : undefined;
+let saved = true;
+function write(key: string, value: unknown) {
+  try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+  catch { saved = false; return false; }
 }
-const saves = { 5: loadLesson(5), 6: loadLesson(6) };
-lesson = read<number>('robot-academy-active-lesson', 5) === 6 ? 6 : 5;
+function migrateProfiles(): Profile[] {
+  const existing = read<Profile[] | undefined>(profilesKey, undefined);
+  if (existing) return existing;
+  const old = {
+    5: validSave(read<Save | undefined>('robot-academy-lesson-5', undefined)) ?? validSave(read<Save | undefined>(legacyKey, undefined)),
+    6: validSave(read<Save | undefined>('robot-academy-lesson-6', undefined)),
+  };
+  const selected = read<number>('robot-academy-active-lesson', 5) === 6 ? 6 : 5;
+  const hasWork = (value?: Save) => !!value && (!!value.student || value.missions.some(item => item.started || item.complete || item.code));
+  if (!lessons.some(number => hasWork(old[number]))) return [];
+  const profile = { id: 'legacy', nickname: old[selected]?.student || old[selected === 5 ? 6 : 5]?.student || 'Saved student' };
+  if (lessons.every(number => !old[number] || write(profileLessonKey(profile.id, number), old[number]))
+    && write(profileSelectionKey(profile.id), selected) && write(activeKey, profile.id)) write(profilesKey, [profile]);
+  return [profile];
+}
+function loadLesson(id: string | undefined, number: Lesson) {
+  return (id && validSave(read<Save | undefined>(profileLessonKey(id, number), undefined))) || defaultSave();
+}
+let profiles = migrateProfiles();
+let profile = profiles.find(item => item.id === read<string | undefined>(activeKey, undefined));
+let saves = { 5: loadLesson(profile?.id, 5), 6: loadLesson(profile?.id, 6) };
+if (profile && read<number>(profileSelectionKey(profile.id), 5) === 6) lesson = 6;
 let data = saves[lesson];
 const settingsKey = 'robot-academy-settings';
 let settings = read<Settings>(settingsKey, { minutes: 60, sound: false });
 let current = data.current;
-let teaching = false, inLab = false, loading = false, saved = true;
+let teaching = false, inLab = false, loading = false;
 let preview = defaultSave();
 const session = () => teaching ? preview : data;
 const record = () => session().missions[current];
@@ -121,11 +160,7 @@ const completeCount = () => session().missions.filter(level => level.complete).l
 const unlocked = (index: number) => teaching || index === 0 || data.missions[index - 1]?.complete || data.missions[index]?.complete;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 function persist() {
-  try {
-    localStorage.setItem(lessonKey(lesson), JSON.stringify(data));
-    localStorage.setItem('robot-academy-active-lesson', JSON.stringify(lesson));
-  }
-  catch { saved = false; }
+  if (profile) write(profileLessonKey(profile.id, lesson), data);
 }
 
 const workspace = createWorkspace(get('workspace'));
@@ -221,26 +256,26 @@ function welcome() {
   controller = undefined; sim.reset(); clearTrails();
   inLab = false;
   teaching = false;
+  button('home').hidden = true;
   get('lab').hidden = true;
   get('gameStats').hidden = true;
   get('welcome').hidden = false;
-  data.screen = 'welcome';
-  persist();
-
-  get('lessonSelect').innerHTML = ([5, 6] as const).map(number => `<button type="button" data-lesson="${number}" aria-pressed="${lesson === number}"><strong>Lesson ${number} — ${lessonTitles[number]}</strong><span>${saves[number].missions.filter(item => item.complete).length}/6 complete</span></button>`).join('');
+  get('lessonSelect').innerHTML = lessons.map(number => `<button type="button" data-lesson="${number}" aria-pressed="${lesson === number}"><strong>Lesson ${number} — ${lessonTitles[number]}</strong><span>${saves[number].missions.filter(item => item.complete).length}/6 complete</span></button>`).join('');
   get('lessonSelect').querySelectorAll<HTMLButtonElement>('button').forEach(item => item.onclick = () => {
     const student = input('studentName').value, robot = input('robotName').value;
     lesson = item.dataset.lesson === '6' ? 6 : 5;
     data = saves[lesson];
+    if (profile) write(profileSelectionKey(profile.id), lesson);
     welcome();
     input('studentName').value ||= student;
     input('robotName').value ||= robot;
   });
-  input('studentName').value = data.student ?? saves[lesson === 5 ? 6 : 5].student ?? '';
+  input('studentName').value = profile?.nickname ?? '';
+  input('studentName').readOnly = !!profile;
   input('robotName').value = data.robot ?? saves[lesson === 5 ? 6 : 5].robot ?? '';
   input('timedChoice').checked = data.timed ?? true;
   input('timedChoice').disabled = !!data.clock;
-  button('start').textContent = data.student ? 'Resume lesson' : 'Start lesson';
+  button('start').textContent = data.student || data.missions.some(item => item.started || item.complete || item.code) ? 'Resume lesson' : 'Start lesson';
   get('welcomeMap').innerHTML = mapMarkup(false);
   window.scrollTo(0, 0);
 }
@@ -253,6 +288,7 @@ function openLab(index: number) {
   get('welcome').hidden = true;
   get('lab').hidden = false;
   get('gameStats').hidden = false;
+  button('home').hidden = false;
   get('identity').textContent = teaching ? 'Teacher preview' : `${data.student} · ${data.robot}`;
   button('home').title = 'Save and return to lesson selection';
   workspace.updateToolbox(lessonToolbox(lesson === 6));
@@ -288,11 +324,13 @@ get<HTMLFormElement>('startForm').onsubmit = event => {
     field.reportValidity();
     return;
   }
-  data.student = student;
+  if (!profile) createProfile(student, lesson);
+  data.student = profile!.nickname;
   data.robot = robot;
   data.timed = data.clock ? true : input('timedChoice').checked;
   teaching = false;
   openLab(data.current);
+  if (data.away) { remind(returnReminder()); data.away = false; persist(); }
 };
 for (const id of ['studentName', 'robotName']) input(id).oninput = () => input(id).setCustomValidity('');
 button('next').onclick = () => switchMission(current + 1);
@@ -374,7 +412,89 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+function selectProfile(next: Profile, selected?: Lesson) {
+  if (inLab) saveCode();
+  inLab = false;
+  clearTimeout(saveTimer);
+  profile = next;
+  saves = { 5: loadLesson(next.id, 5), 6: loadLesson(next.id, 6) };
+  lesson = selected ?? (read<number>(profileSelectionKey(next.id), 5) === 6 ? 6 : 5);
+  data = saves[lesson];
+  write(activeKey, next.id);
+  write(profileSelectionKey(next.id), lesson);
+  welcome();
+}
+function createProfile(nickname: string, selected?: Lesson) {
+  const next = { id: crypto.randomUUID(), nickname };
+  profiles = [...read(profilesKey, profiles), next];
+  write(profilesKey, profiles);
+  selectProfile(next, selected);
+}
+button('switchStudent').onclick = () => {
+  profiles = read(profilesKey, profiles);
+  const list = get('studentList');
+  list.replaceChildren(...profiles.map(item => {
+    const resume = document.createElement('button');
+    resume.type = 'button';
+    resume.textContent = `Resume ${item.nickname}${item.id === profile?.id ? ' (current)' : ''}`;
+    resume.onclick = () => { selectProfile(item); dialog('studentPanel').close(); };
+    return resume;
+  }));
+  input('newNickname').value = '';
+  input('newNickname').setCustomValidity('');
+  dialog('studentPanel').showModal();
+};
+button('studentClose').onclick = () => dialog('studentPanel').close();
+input('newNickname').oninput = () => input('newNickname').setCustomValidity('');
+get<HTMLFormElement>('studentForm').onsubmit = event => {
+  event.preventDefault();
+  const field = input('newNickname');
+  const nickname = field.value.trim();
+  if (!nickname || profiles.some(item => item.nickname.toLowerCase() === nickname.toLowerCase())) {
+    field.setCustomValidity(nickname ? 'This nickname already has a profile. Choose it above or use a different nickname.' : 'Enter a nickname.');
+    field.reportValidity();
+    return;
+  }
+  createProfile(nickname);
+  dialog('studentPanel').close();
+};
+
+const progressColumns = ['Student nickname', 'Lesson', 'Selected lesson', 'Experiments completed', 'Quiz score', 'Completion percentage'];
+function progressRows() {
+  return read(profilesKey, profiles).flatMap(student => lessons.map(number => {
+    const save = student.id === profile?.id ? saves[number] : loadLesson(student.id, number);
+    const guides = number === 5 ? experiments : myExperiments;
+    const quiz = number === 5 ? championQuiz : myQuiz;
+    const completed = guides.reduce((count, items, index) => {
+      const level = save.missions[index];
+      return count + (level.complete ? items.length : Math.min(items.length, level.experimentIndex ?? 0));
+    }, 0);
+    const total = guides.reduce((count, items) => count + items.length, 0);
+    const final = save.missions[5];
+    const passed = final.quizPassed?.length ?? (final.complete ? quiz.length : 0);
+    const lastLesson = student.id === profile?.id ? lesson : read(profileSelectionKey(student.id), 5);
+    return [student.nickname, `Lesson ${number} — ${lessonTitles[number]}`, lastLesson === number ? 'Yes' : '',
+      `${completed}/${total}`, `${passed}/${quiz.length}`, `${Math.round(save.missions.filter(item => item.complete).length / missions.length * 100)}%`];
+  }));
+}
+function downloadResults() {
+  const csv = [progressColumns, ...progressRows()].map(row => row.map((value, index) => {
+    // Keep student-entered nicknames literal when opened in a spreadsheet.
+    const cell = index === 0 && /^[\s]*[=+@-]/.test(value) ? "'" + value : value;
+    return '"' + cell.replaceAll('"', '""') + '"';
+  }).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\uFEFF', csv, '\r\n'], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'robot-academy-results.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+button('exportResults').onclick = downloadResults;
 function openTeacher() {
+  const rows = progressRows();
+  get('teacherProgress').innerHTML = rows.length ? `<table><thead><tr>${progressColumns.map(title => `<th scope="col">${title}</th>`).join('')}</tr></thead><tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${escape(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p>No student profiles yet.</p>';
+  button('resetSession').disabled = !profile;
   input('teacherDuration').value = String(settings.minutes);
   input('teacherSound').checked = settings.sound;
   get('teacherLevels').innerHTML = activities().map((m, i) => `<button type="button" data-preview="${i}">${m.title}</button>`).join('');
@@ -404,24 +524,18 @@ button('saveSettings').onclick = () => {
 
   dialog('teacherPanel').close();
 };
-function newSession() {
-  if (!confirm('End this student session and clear the saved programs, progress, quizzes, and timers for both lessons?')) return;
-  inLab = false;
-  clearTimeout(saveTimer);
-  try {
-    localStorage.setItem(lessonKey(5), JSON.stringify(defaultSave()));
-    localStorage.setItem(lessonKey(6), JSON.stringify(defaultSave()));
-    localStorage.removeItem(legacyKey);
-  } catch { saved = false; }
-  saves[5] = defaultSave();
-  saves[6] = defaultSave();
+function resetSession() {
+  if (!profile || !confirm(`Clear ${profile.nickname}'s saved programs, progress, quizzes, and timers for both lessons?`)) return;
+  for (const number of lessons) {
+    const clean = defaultSave();
+    if (write(profileLessonKey(profile.id, number), clean)) saves[number] = clean;
+  }
   data = saves[lesson];
   current = 0;
   dialog('teacherPanel').close();
   welcome();
 }
-button('resetSession').onclick = newSession;
-button('newSession').onclick = newSession;
+button('resetSession').onclick = resetSession;
 
 function updateParts() {
   const panel = document.getElementById('partPanel');
@@ -899,9 +1013,7 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 setInterval(updateClock, 300);
-if (data.screen === 'lab' && data.student && data.robot) {
-  openLab(data.current);
-  if (data.away) { remind(returnReminder()); data.away = false; persist(); }
-} else welcome();
+welcome();
+setupOffline(get('offlineStatus'));
 requestAnimationFrame(frame);
 

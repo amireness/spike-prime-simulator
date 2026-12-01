@@ -13,13 +13,24 @@ The [LEGO Education Lesson 5 reference](https://education.lego.com/en-us/lessons
 
 ## Classroom controls
 
-- **Home** saves your program and opens lesson selection. Each lesson stores its own programs, progress, quiz answers, and challenge timer in this browser. Existing Lesson 5 saves migrate when the app opens. **New student session** asks for confirmation before clearing student data for both lessons.
-- **Student Challenge Mode** starts the selected lesson’s timer when the lab opens. The countdown continues across Home navigation, tab changes, and reloads. Students can practice after time expires.
-- **Teacher mode** opens a separate workspace and can preview any activity or experiment. Each answer key includes an executable Blockly program, expected behavior, explanations, common mistakes, and quiz answers.
+- The app always opens on **Choose a lesson**. Select either lesson and use **Resume lesson** to pick up saved work. **Change lesson** saves the current program and returns to the chooser.
+- **Switch Student** lets students create a nickname profile or resume an existing one. Each student has separate programs, progress, quiz answers and timers for both lessons. Existing browser saves are brought into a profile on first open.
+- **Student Challenge Mode** starts the selected lesson’s timer when the lab opens. The countdown continues across lesson navigation, tab changes, and reloads. Students can practice after time expires.
+- **Teacher mode** shows both lessons for each profile in this browser and exports the same report to CSV. Quiz score counts checked correct answers in the Championship Quiz. Completion percentage counts completed activities out of six. Teacher previews still have a separate workspace, with executable answers, expected behavior, explanations, common mistakes, and quiz answers.
 - In Lesson 6, open **My Blocks → Make a My Block**, name the definition, and place actions inside it. Drag the matching call from My Blocks into a start stack, a button stack, a repeat loop, or another definition. Click the definition’s name to rename it. Right-click the definition to delete it. Press **Run Robot** after editing to register the updated button stacks.
 - **Pause** holds the current action. **Step** runs one action. **Stop** ends the run and disarms button events. **Reset Robot** returns the robot to the starting position and clears the trail.
 
 The arena uses an ideal differential-drive model. Positive steering turns right, negative steering turns left, and yaw wraps at ±180°. Resetting yaw sets the current facing direction to zero. Wait-until comparisons read the sensor as the robot moves. An unreachable wait stops the motors and displays feedback. Use **Top** to compare paths and distances against the mat.
+
+## Offline and Windows backup
+
+Open the web app once while online and wait for **Offline ready**. You can then close it and reopen the same URL offline in the same browser profile. When a new deployment is available, close all Robot Academy tabs after the browser has had time online to download the update. Then reopen the app and check for **Offline ready**.
+
+For a Windows 10 or 11 laptop that needs to start offline on its first use, extract the entire **Robot Academy Offline.zip** and double-click **Robot Academy.exe**. Keep the launcher window open during class. It opens `http://127.0.0.1:8765/` in the default browser. The package uses Windows’ built-in .NET Framework and needs no downloads or dependency installation. Copy the same ZIP to other laptops and follow the enclosed `START-HERE.txt`.
+
+The local launcher and the hosted site use different browser addresses, so each has its own saved student profiles. Use the same browser profile and address whenever students resume work. Use Teacher mode on the address where the students worked to export their results.
+
+To build a fresh Windows package from this repository, run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/package-windows.ps1` from the project root after installing the build dependencies. The unpacked launcher and portable ZIP are written to `RobotAcademy.local/`.
 
 ## Develop and deploy
 

@@ -25,6 +25,12 @@
 }
 .brand:hover:not(:disabled) { background: transparent; color: #b9b4ff; }
 .brandmark { width: 35px; height: 35px; border-radius: 9px; }
+#offlineStatus { color: #b9f5ce; font-weight: 700; }
+#teacherProgress { overflow-x: auto; }
+#teacherProgress table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+#teacherProgress th, #teacherProgress td { text-align: left; padding: 6px; border-bottom: 1px solid var(--border); }
+#studentForm { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+#studentForm input { display: block; }
 .game-stats { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 7px; }
 .game-stats button { padding: 5px 9px; background: #35366a; color: white; border-color: #56578e; }
 .game-stats button:hover:not(:disabled) { background: #494a88; }

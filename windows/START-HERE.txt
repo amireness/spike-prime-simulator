@@ -1,0 +1,19 @@
+Robot Academy for Windows 10 and 11
+
+1. Right-click Robot Academy Offline.zip, choose Extract All, and open
+   the extracted folder. Keep the site folder next to Robot Academy.exe.
+2. Double-click Robot Academy.exe. Your default browser opens at
+   http://127.0.0.1:8765/. Use that exact address if you open it manually.
+3. Keep the launcher window open during class. Close it at the end.
+   Double-click Robot Academy.exe again for the next class.
+
+The package works on the first launch without an internet connection.
+Use Edge or Chrome, in a normal browser window, to keep student profiles.
+Choose Lesson 5 or Lesson 6, then Start lesson or Resume lesson.
+Use Switch Student to create or resume a nickname profile.
+Teacher mode on the lesson chooser can download progress as CSV.
+
+Progress is saved in the browser profile at the address above.
+Use the same browser profile and address each time. The online site
+and other laptops have their own separate progress. Copy the ZIP to
+another laptop to give it an independent installation.
