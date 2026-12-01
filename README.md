@@ -25,7 +25,7 @@ The arena uses an ideal differential-drive model. Positive steering turns right,
 
 ## Offline and Windows backup
 
-Open the web app once while online and wait for **Offline ready**. You can then close it and reopen the same URL offline in the same browser profile. When a new deployment is available, close all Robot Academy tabs after the browser has had time online to download the update. Then reopen the app and check for **Offline ready**.
+Open the web app once while online and wait for **Offline ready**. You can then close it and reopen the same URL offline in the same browser profile. When **Reload to update** appears, select it when you’re ready to open the new version. The app saves your current student program as the page reloads.
 
 For a Windows 10 or 11 laptop that needs to start offline on its first use, extract the entire **Robot Academy Offline.zip** and double-click **Robot Academy.exe**. Keep the launcher window open during class. It opens `http://127.0.0.1:8765/` in the default browser. The package uses Windows’ built-in .NET Framework and needs no downloads or dependency installation. Copy the same ZIP to other laptops and follow the enclosed `START-HERE.txt`.
 

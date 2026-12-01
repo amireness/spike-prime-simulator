@@ -83,7 +83,7 @@ export const lessonFiveAnswers = [
 
 export const lessonSixAnswers = [
   [
-    model('No. The three setup blocks configure the motors. None tells either wheel to move.',
+    model('No. Neither wheel will turn because the setup blocks configure the motors but do not command movement.',
       'Neither drive wheel turns. **Distance** stays at 0.0 cm.',
       'No. Add the **Move** block from [[Movement]], select **forward**, and enter a distance in cm.'),
     model('On the 50 cm line. The robot starts at the 0 cm line and moves 50 cm straight ahead.',
@@ -168,4 +168,65 @@ export const lessonSixAnswers = [
       'Steering −100 makes a 270° left turn. Steering +100 makes a 90° right turn. The center stays still and both finish at the same displayed yaw, +90.0°.',
       '+100 reaches the target with less rotation. −100: 270° left. +100: 90° right.'),
   ],
+];
+
+export const lessonFiveRunBehaviors = [
+  [25, 50, 100].map(speed => `The robot drives straight forward at ${speed}% speed and stops on the orange target.`),
+  [...[[20, 20], [10, 10], [30, 30], [30, 10]].map(([out, back]) =>
+    `It waits 1 second, drives forward ${out} cm, then backs up ${back} cm and stops.`),
+    'It drives forward at 25% speed and stops with its center on the orange target.'],
+  [
+    'Both wheels turn forward together, so the robot drives straight.',
+    'The right wheel turns more slowly, so the robot follows a right curve.',
+    'The left wheel turns more slowly, so the robot follows a left curve.',
+    'The right wheel stays still and the robot curves right around it.',
+    'The left wheel stays still and the robot curves left around it.',
+    'The wheels turn in opposite directions. The robot spins right without moving its center.',
+    'The wheels turn in opposite directions. The robot spins left without moving its center.',
+  ],
+  [
+    ...[45, 90, 135].map(angle => `The robot pivots right and stops when yaw reaches +${angle}°.`),
+    'The robot pivots left and stops when yaw reaches −90°.',
+    'The robot pivots right at 50% speed and stops when the 0.4-second wait ends.',
+    'The robot pivots right at 25% speed and stops when the 0.4-second wait ends.',
+    'The robot pivots right at 25% speed and stops when yaw reaches +90°.',
+  ],
+  [
+    'It waits, drives out and back, curves left, then turns right and left using yaw.',
+    'It follows the same sequence at 75% speed and finishes sooner.',
+    'It stays still during the longer opening wait, then follows the original driving sequence.',
+    'It drives out and back, follows a wider left curve, then performs both yaw-controlled turns.',
+    'It stays at the start and reports a port error when it reaches the Move block.',
+    'It drives straight forward and stops on the orange target.',
+    'It stops immediately because the yaw comparison is already true.',
+    'It pivots right until yaw goes past +90°, then stops.',
+  ],
+];
+
+export const lessonSixRunBehaviors = [
+  ['The program sets up the motors. The robot stays still.',
+    'The robot drives straight and stops with its center on the 50 cm line.',
+    'The robot moves forward two rotations and stops past the 50 cm line.'],
+  ['Run configures the motors. The Forward definition has no call, so the robot stays still.',
+    ...[1, 2, 3].map(count => `The robot runs the Forward move ${count} ${count === 1 ? 'time' : 'times'} in sequence, traveling two rotations per call.`),
+    'The robot runs Forward three times. Each call now moves one rotation.',
+    'The renamed ShortForward call runs the same one-rotation move.'],
+  ['Run leaves the robot still. Pressing the right hub button runs Forward.',
+    'Run leaves the robot still. The left hub button runs Backward and the robot reverses.',
+    'The robot moves forward on Right and retraces its route on Left, ending at the start.',
+    'The robot moves forward on Right and reverses half that distance on Left, ending ahead of the start.',
+    'Each completed right-button press adds one forward move. The robot stops after each press.'],
+  ['The robot pivots right on the spot and stops at the target yaw.',
+    'The robot drives forward to the 50 cm line, then pivots right.',
+    'The robot drives two straight sides with a right turn between them, then pivots right again.',
+    'The robot drives four sides and returns to its starting point and heading.',
+    'The repeat runs Forward and TurnRight four times, forming a square.',
+    'A single Square call runs the complete square route.',
+    'The robot makes a smaller square because every Forward call uses the shorter move.'],
+  ['The robot drives straight from the 0 cm line to the 50 cm line.',
+    'The robot drives to the 50 cm line, then backs up along the same path to the start.',
+    'The robot alternates long and short sides with a right turn after each, returning to the start.',
+    'The robot drives the wider rectangle. The long sides keep their original length.',
+    'The disconnected program stays still. Reconnecting Forward restores the forward move.',
+    'The −100 setting takes the long way left. The repaired +100 setting takes the shorter right turn.'],
 ];

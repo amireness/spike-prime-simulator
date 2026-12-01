@@ -15,10 +15,14 @@ function prepare() {
   return preparing;
 }
 
-self.addEventListener('install', event => event.waitUntil(prepare()));
+self.addEventListener('install', event => event.waitUntil((async () => {
+  await prepare();
+  await self.skipWaiting();
+})()));
 self.addEventListener('activate', event => event.waitUntil((async () => {
-  const names = await caches.keys();
-  await Promise.all(names.filter(name => name.startsWith(prefix) && name !== cacheName)
+  const previous = (await caches.keys()).filter(name => name.startsWith(prefix) && name !== cacheName);
+  // A tab may still request a hashed asset from the prior page until it reloads.
+  await Promise.all(previous.slice(0, -1)
     .map(name => caches.delete(name)));
   await self.clients.claim();
 })()));
@@ -33,9 +37,19 @@ self.addEventListener('fetch', event => {
   const entry = event.request.mode === 'navigate' && url.origin === root.origin &&
     (url.pathname === root.pathname || url.pathname === new URL(index).pathname);
   const key = entry ? index : event.request.url;
-  if (!assets.has(key)) return;
+  const hashedAsset = url.origin === root.origin && url.pathname.startsWith(new URL('assets/', root).pathname);
+  if (!assets.has(key) && !hashedAsset) return;
   event.respondWith((async () => {
     const cache = await caches.open(cacheName);
-    return await cache.match(key) ?? fetch(event.request);
+    const current = await cache.match(key);
+    if (current) return current;
+    if (hashedAsset) {
+      const previous = (await caches.keys()).filter(name => name.startsWith(prefix) && name !== cacheName).at(-1);
+      if (previous) {
+        const cached = await caches.match(key, { cacheName: previous });
+        if (cached) return cached;
+      }
+    }
+    return fetch(event.request);
   })());
 });

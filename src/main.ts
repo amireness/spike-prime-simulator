@@ -8,7 +8,7 @@ import { exampleProgram, championQuiz } from './guides';
 import { experiments, comprehension, type Experiment, type LessonQuestion } from './experiments';
 import { myExperiments, myBlocksReference, myQuiz, type MyExperiment } from './my-blocks-lesson';
 import { buildTasks, previousBuildLength } from './classroom-guide';
-import { lessonFiveAnswers, lessonSixAnswers } from './teacher';
+import { lessonFiveAnswers, lessonSixAnswers, lessonFiveRunBehaviors, lessonSixRunBehaviors } from './teacher';
 import { setupOffline } from './offline';
 import './style.css';
 import './game.css';
@@ -25,6 +25,7 @@ app.innerHTML = `
     <button id="home" class="brand" type="button" hidden>Change lesson</button>
     <button id="switchStudent" type="button">Switch Student</button>
     <span id="offlineStatus" role="status" hidden></span>
+    <button id="appUpdate" type="button" hidden>Reload to update</button>
     <div id="gameStats" class="game-stats" hidden>
       <span id="identity"></span>
       <span id="timer" class="stat" role="timer" hidden></span>
@@ -622,7 +623,7 @@ function quizKey(questions: LessonQuestion[]) {
   return '<ol>' + questions.map(q => `<li><p>${instructionText(q.question)}</p>${quizModelAnswer(q)}</li>`).join('') + '</ol>';
 }
 function modelAnswer(text: string, reasoning?: string) {
-  return `<div class="model-answer"><strong class="model-answer-label">Model answer</strong><p>${instructionText(text)}</p>
+  return `<div class="model-answer"><strong class="model-answer-label">Answer</strong><p>${instructionText(text)}</p>
     ${reasoning ? `<p>${instructionText(reasoning)}</p>` : ''}</div>`;
 }
 function quizModelAnswer(question: LessonQuestion) {
@@ -670,10 +671,11 @@ function renderExperiment(activity: Experiment | MyExperiment) {
     ...(inspect ? [{ stage: 'Inspect', text: 'Select the **hub**, either **motor**, either **drive wheel**, and the **yaw sensor marker**. Read what each part does. Use **Inspect** for a close-up or choose parts from the **Robot component** menu.' }] : []),
     ...build.map((task, i) => ({ ...task, stage: 'Build', reuse: i === 0 })),
     ...(!legacy && activity.debug ? [{ stage: 'Debug', text: 'Try the fault, then make the repair.', actions: activity.debug }] : []),
-    { stage: 'Run', text: activity.observe,
+    { stage: 'Run', text: teaching ? 'What will the robot do when you run this program?' : activity.observe,
       actions: ['Select **Run (▶)** and wait for the robot to stop.', ...entries.map((side, i) =>
         'Select **' + (side === 'left' ? 'Left hub button (◀)' : 'Right hub button (▶)') + '** once. Wait for **Finished**.' +
         (entries[i + 1] === side ? ' Record the **Distance** reading now.' : ''))] },
+    ...(teaching ? [{ stage: 'Observe', text: activity.observe }] : []),
     { stage: 'Answer', text: activity.question },
   ];
   if (level.guideVersion !== 2) {
@@ -696,7 +698,8 @@ function renderExperiment(activity: Experiment | MyExperiment) {
   const field = step.stage === 'Predict' ? 'prediction' : step.stage === 'Answer' ? 'answer' : undefined;
   const answers = teaching ? (legacy ? lessonFiveAnswers : lessonSixAnswers)[current][index] : undefined;
   const solution = answers && ({
-    Predict: answers.prediction, Run: answers.observation, Answer: answers.reflection,
+    Predict: answers.prediction, Run: (legacy ? lessonFiveRunBehaviors : lessonSixRunBehaviors)[current][index],
+    Observe: answers.observation, Answer: answers.reflection,
     Debug: answers.observation,
     Inspect: 'The **hub** runs the program. The **motor** turns its drive wheel. The **drive wheel** pushes against the mat to move or turn the robot. The **yaw sensor** measures how far the robot has turned from its reference heading.',
   } as Record<string, string>)[step.stage];
@@ -1136,6 +1139,6 @@ function frame(now: number) {
 }
 setInterval(updateClock, 300);
 welcome();
-setupOffline(get('offlineStatus'));
+setupOffline(get('offlineStatus'), button('appUpdate'));
 requestAnimationFrame(frame);
 
