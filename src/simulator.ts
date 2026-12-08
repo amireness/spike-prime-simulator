@@ -4,6 +4,9 @@ export type Command = { id: string } & (
   | { kind: 'ports'; value: string }
   | { kind: 'speed' | 'calibrate' | 'drive' | 'wait'; value: number }
   | { kind: 'move'; steering: number; amount: number; unit: 'cm' | 'rot'; direction: number }
+  | { kind: 'toolSpeed'; value: number }
+  | { kind: 'toolMove'; direction: number; amount: number; unit: 'seconds' | 'degrees' }
+  | { kind: 'beep'; note: number; seconds: number }
   | { kind: 'until'; condition: Condition }
   | { kind: 'unfinished'; message: string }
   | { kind: 'stop' | 'zero' | 'control' }
@@ -17,6 +20,13 @@ const RAD = 180 / Math.PI;
 const EPS = 1e-7;
 
 export class Simulator {
+  upgrade = false;
+  shaft = 0;
+  toolSpeed = 50;
+  arm = 0;
+  crate = { x: 0, z: -2, y: 0 };
+  carrying = false;
+  get delivered() { return Math.abs(this.crate.x) < 6 && Math.abs(this.crate.z + 29) < 5; }
   pose = { ...START };
   origin = 0;
   speed = 50;
@@ -46,7 +56,7 @@ export class Simulator {
   }
   get active() { return this.state === 'running' || this.state === 'paused' ? this.program[this.index] : undefined; }
   sample(): Sample { return { ...this.pose, yaw: this.yaw, travel: this.travel, time: this.time, left: this.wheelLeft, right: this.wheelRight }; }
-  reset() { this.stream = undefined; Object.assign(this, new Simulator()); }
+  reset() { const upgrade = this.upgrade; this.stream = undefined; Object.assign(this, new Simulator()); this.upgrade = upgrade; }
   start(program: Command[]) {
     this.reset();
     this.execute(program);
@@ -99,10 +109,20 @@ export class Simulator {
       this.pose.z -= Math.cos(this.pose.angle) * distance;
     }
     this.pose.angle = next;
+    if (this.upgrade) this.moveCrate(distance > 0);
     this.travel += Math.abs(distance);
     this.wheelLeft += this.left * dt / this.circumference;
     this.wheelRight += this.right * dt / this.circumference;
     this.time += dt;
+  }
+  private moveCrate(push = false) {
+    const x = this.pose.x + Math.sin(this.pose.angle) * 10;
+    const z = this.pose.z - Math.cos(this.pose.angle) * 10;
+    if (this.carrying || (push && Math.hypot(this.crate.x - x, this.crate.z - z) < 4)) {
+      this.crate.x = x;
+      this.crate.z = z;
+    }
+    this.crate.y = this.carrying ? this.arm * 8 : 0;
   }
   private check(condition: Condition) {
     const read = (reading: Reading) => reading.kind === 'yaw' ? this.yaw : reading.value;
@@ -144,6 +164,13 @@ export class Simulator {
         case 'drive': this.continuous = command.value; break;
         case 'stop': this.continuous = null; this.left = this.right = 0; break;
         case 'wait': this.remaining = command.value; break;
+        case 'toolSpeed': this.toolSpeed = command.value; break;
+        case 'beep': this.remaining = command.seconds; break;
+        case 'toolMove': {
+          if (!this.toolSpeed && command.amount) { this.fail('Set the tool motor speed above zero.'); return; }
+          this.remaining = command.unit === 'seconds' ? command.amount * this.toolSpeed * 3.6 : command.amount;
+          break;
+        }
         case 'until': this.sensor = command.condition.left.kind === 'yaw' || command.condition.right.kind === 'yaw'; break;
         case 'move': {
           this.continuous = null;
@@ -165,7 +192,21 @@ export class Simulator {
       }
       if (this.remaining > EPS) return;
       this.left = this.right = 0;
-    } else if (command.kind === 'wait') {
+    } else if (command.kind === 'toolMove') {
+      const angle = Math.min(this.remaining, dt * this.toolSpeed * 3.6);
+      if (angle > EPS) {
+        this.shaft += angle * command.direction;
+        const previous = this.arm;
+        this.arm = Math.max(0, Math.min(1, this.arm - angle * command.direction / 360));
+        const x = this.pose.x + Math.sin(this.pose.angle) * 10, z = this.pose.z - Math.cos(this.pose.angle) * 10;
+        if (this.upgrade && !this.carrying && this.arm > previous && Math.hypot(this.crate.x - x, this.crate.z - z) < 4) this.carrying = true;
+        if (this.arm === 0) this.carrying = false;
+        this.moveCrate();
+        this.time += angle / (this.toolSpeed * 3.6);
+        this.remaining -= angle;
+      }
+      if (this.remaining > EPS) return;
+    } else if (command.kind === 'wait' || command.kind === 'beep') {
       const used = Math.min(dt, this.remaining);
       this.integrate(used, this.continuous);
       this.remaining -= used;

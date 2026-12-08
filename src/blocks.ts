@@ -132,6 +132,10 @@ function readStack(first: Blockly.Block | null, runUntilUnfinishedBlock: boolean
       case 'ports': commands.push({ id, kind, value: block.getFieldValue('VALUE') }); break;
       case 'wait': case 'speed': case 'calibrate': commands.push({ id, kind, value: readNumber(block) }); break;
       case 'drive': commands.push({ id, kind, value: readNumber(block, 'STEER') }); break;
+      case 'tool_speed': commands.push({ id, kind: 'toolSpeed', value: readNumber(block) }); break;
+      case 'tool_move': commands.push({ id, kind: 'toolMove', amount: readNumber(block, 'AMOUNT'),
+        direction: readNumber(block, 'DIR'), unit: block.getFieldValue('UNIT') }); break;
+      case 'beep': commands.push({ id, kind, note: readNumber(block, 'NOTE'), seconds: readNumber(block, 'SECONDS') }); break;
       case 'zero': case 'stop': commands.push({ id, kind }); break;
       case 'move': case 'curve':
         commands.push({ id, kind: 'move', amount: readNumber(block, 'AMOUNT'),

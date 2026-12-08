@@ -6,7 +6,8 @@
     "test": "node --test",
     "dev": "vite",
     "build": "tsc && vite build && node scripts/build-offline.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "classroom": "node server/classroom.mjs"
   },
   "keywords": [],
   "author": "",
