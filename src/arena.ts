@@ -235,6 +235,14 @@ export function createArena(container: HTMLElement, onComponent: (component: Rob
 
   const { robot, wheels } = buildRobot();
   scene.add(robot);
+  const arm = new T.Group(), blade = new T.Group();
+  arm.position.set(0, 3, -6);
+  box(arm, [8, 0.8, 7], [0, 0, -3], yellow);
+  box(blade, [14, 2.4, 0.9], [0, 1.5, -9], gray);
+  robot.add(arm, blade);
+  const crate = box(scene, [4, 4, 4], [0, 2, -2], cream);
+  const destination = box(scene, [12, .05, 10], [0, .08, -29], material(0x62be9c));
+  arm.visible = blade.visible = crate.visible = destination.visible = false;
   const shadow = mesh(scene, new T.CircleGeometry(1, 32), new T.MeshBasicMaterial({ color: 0x405989, transparent: true, opacity: 0.24, depthWrite: false }), [START.x, 0.036, START.z]);
   shadow.rotation.x = -Math.PI / 2;
   shadow.scale.set(8.4, 7.2, 1);
@@ -319,9 +327,21 @@ export function createArena(container: HTMLElement, onComponent: (component: Rob
     renderer.setSize(width, height);
     dirty = true;
   };
-  new ResizeObserver(resize).observe(container);
+  const observer = new ResizeObserver(resize);
+  observer.observe(container);
   resize();
   return {
+    dispose() {
+      observer.disconnect();
+      controls.dispose();
+      scene.traverse(object => { if (object instanceof T.Mesh || object instanceof T.Line) object.geometry.dispose(); });
+      renderer.dispose();
+      renderer.domElement.remove();
+    },
+    setUpgrade(enabled: boolean) {
+      arm.visible = blade.visible = crate.visible = destination.visible = enabled;
+      dirty = true;
+    },
     setCourse(enabled: boolean) {
       if (myBlocks === enabled) return;
       myBlocks = enabled;
@@ -351,6 +371,12 @@ export function createArena(container: HTMLElement, onComponent: (component: Rob
       controls.update();
     },
     draw(sim: Simulator, trailEnabled = true) {
+      if (arm.visible) {
+        const angle = -sim.arm * Math.PI / 3;
+        if (arm.rotation.x !== angle || crate.position.x !== sim.crate.x || crate.position.z !== sim.crate.z || crate.position.y !== sim.crate.y + 2) dirty = true;
+        arm.rotation.x = angle;
+        crate.position.set(sim.crate.x, sim.crate.y + 2, sim.crate.z);
+      }
       const left = -sim.wheelLeft * Math.PI * 2, right = -sim.wheelRight * Math.PI * 2;
       if (robot.position.x !== sim.pose.x || robot.position.z !== sim.pose.z || robot.rotation.y !== -sim.pose.angle ||
         wheels[0].rotation.x !== left || wheels[1].rotation.x !== right) dirty = true;

@@ -285,3 +285,6 @@ dialog::backdrop { background: #20184d99; }
 @media (max-width: 1050px) {
   #briefDetails { display: block; }
 }
+.lesson-seven-link { display: block; padding: 12px 16px; margin-bottom: 12px; border: 1px solid #b8c7e2; border-radius: 9px; text-decoration: none; font-weight: 750; }
+.lesson-seven-link span { margin-right: 10px; font-size: .86em; font-weight: 600; }
+.lesson-seven-link:hover { background: #eee9ff; }

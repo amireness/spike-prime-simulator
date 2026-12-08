@@ -48,3 +48,7 @@ npm run preview
 Use Chrome with WebGL enabled. In Windows PowerShell, use `npm.cmd` if execution policy blocks `npm.ps1`. The production site is built into `dist/` and served over HTTP. Vite uses relative asset paths for the GitHub Pages repository subpath.
 
 The existing GitHub Pages workflow runs the automated tests and production build, publishes on pushes to `main`, and records the deployment URL in GitHub Actions.
+
+## Lesson 7 and Live Classroom
+
+See [classroom setup, architecture, and privacy](CLASSROOM.md) for Lesson 7, teacher sign-in, and backend deployment.
