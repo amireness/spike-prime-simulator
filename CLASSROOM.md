@@ -38,3 +38,17 @@ The tool motor is port D as specified in the reference. The virtual blade pushes
 ## Verification
 
 Run `npm test` for compiler, simulation, grading, privacy, revision, and permission tests. A local production build was also tested in Chrome with an authenticated teacher and three isolated student contexts. The browser scenario created a classroom, joined two seats before starting and one after, submitted and revealed a quiz answer, rejected a simultaneous stale edit, synchronized the accepted Blockly revision, ran and reset the shared simulator, replayed privately in an assessment phase, checked teacher-only results, and reconnected a student.
+
+## Render setup for a classroom
+
+**Persistent deployment.** Use `render.yaml` on `main` via **New → Blueprint** in the Render Dashboard. Connect the GitHub repository and review the plan. It creates one Node web service on Starter and one 1 GB persistent disk mounted at `/var/data`. At published rates the baseline is $7 for compute plus $0.25 for the disk per month, before taxes or any account-level charges. Apply it only after accepting that cost.
+
+**Free alternative for a short session.** Use `render-free.yaml` as the Blueprint file path. Alternatively create a **Free** web service from `main`, with build command `npm ci --include=dev && npm run build`, start command `npm run classroom`, health check `/healthz`, and auto-deploy off. Set `NODE_VERSION=24.14.1`, `HOST=0.0.0.0`, and `CLASSROOM_DB=/tmp/classroom.sqlite`. Free Render SQLite is erased on deploy, restart, or idle spin-down. Export results before ending class. A server you already operate with persistent storage is another option with no new Render charges.
+
+For either deployment, supply a unique teacher password in the Render Dashboard as `CLASSROOM_PASSWORD`. Use a password manager and at least 16 randomly generated characters. Never paste the password into the repository, a join URL, or a student message. Render provides `PORT`. Leave `VITE_CLASSROOM_API` and `CLASSROOM_ORIGIN` unset on this same-origin service.
+
+Wait for Render to show a successful deploy and verify `/healthz` returns `ok`. Open `/lesson7.html?mode=teacher` on the service URL, sign in, and create the classroom. Use **Copy join link** in the dashboard. Share that Render link with students. Leave GitHub Pages as the independent practice site. In Teamwork, select a name under **Designated programmer** in the dashboard to grant or transfer editing.
+
+- [Render pricing](https://render.com/pricing)
+- [Render persistent disks](https://render.com/docs/disks)
+- [Render Free limits](https://render.com/docs/free)

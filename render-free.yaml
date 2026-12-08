@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: robot-academy-classroom-today
+    runtime: node
+    branch: main
+    plan: free
+    numInstances: 1
+    autoDeployTrigger: off
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run classroom
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 24.14.1
+      - key: HOST
+        value: 0.0.0.0
+      - key: CLASSROOM_DB
+        value: /tmp/classroom.sqlite
+      - key: CLASSROOM_PASSWORD
+        sync: false

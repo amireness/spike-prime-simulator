@@ -95,7 +95,8 @@ const tasks:Record<number,[string,string,string[]]> = {
   11:['Answer each question on your own. Replay the program to inspect the motor and tool.','Submit your own answers.',['Use the telemetry under the robot.']],
 };
 function shell(content:string,wide=false){
-  app.innerHTML=`<header class="top"><a href="./index.html">← Robot Academy</a><span>Lesson 7</span><strong>${lessonTitle}</strong><span id="offlineStatus" hidden></span><button id="appUpdate" hidden>Reload to update</button></header><p id="message" role="status"></p><main class="${wide?'wide':'card'}">${content}</main><dialog id="modal"></dialog>`;
+  app.innerHTML=`<header class="top"><a href="./index.html">← Robot Academy</a><span>Lesson 7</span><strong>${lessonTitle}</strong><span id="offlineStatus" hidden></span><button id="appUpdate" hidden>Reload to update</button></header><p id="message" role="status"></p><div id="focusReminder" role="status" hidden>Welcome back. Your work is still here. <button id="reenterFull">Reenter Full Screen</button></div><main class="${wide?'wide':'card'}">${content}</main><dialog id="modal"></dialog>`;
+  action('reenterFull',fullscreen);
   if(!lessonRunning){setupOffline(el('offlineStatus'),el('appUpdate'));lessonRunning=true;}
 }
 function modal(content:string){
@@ -203,7 +204,7 @@ const fullscreen=()=>document.documentElement.requestFullscreen().catch(()=>noti
 function dashboard(){
   activeView='dashboard';
   shell(`<h1 id="classHeading"></h1><p><strong id="code"></strong> <button id="copy">Copy join link</button> <span id="presence"></span></p><p id="teacherPhase"></p>
-  <div class="toolbar"><button id="startClass">Start Lesson</button><button id="endClass">End Classroom</button><button id="deleteClass">Delete Classroom</button><button id="csv">Export CSV</button></div>
+  <div class="toolbar"><button id="startClass">Start Lesson</button><label>Designated programmer <select id="quickProgrammer"></select></label><button id="endClass">End Classroom</button><button id="deleteClass">Delete Classroom</button><button id="csv">Export CSV</button></div>
   <div class="dashboard"><nav><button data-section="overview">Classroom overview</button><button data-section="controls">Lesson controls</button><button data-section="quiz">Quiz results</button><button data-section="workspace">Shared workspace</button><button data-section="responses">Individual responses</button><button data-section="focus">Focus Mode</button></nav>
   <section><div id="overview"><h2>Roster</h2><div id="rosterLive"></div></div><div id="controls" hidden>
   <label>Activity<select id="activitySelect">${activities.map(([title],i)=>`<option value="${i}">${title}</option>`).join('')}</select></label>
@@ -221,6 +222,7 @@ function dashboard(){
   app.querySelectorAll<HTMLButtonElement>('[data-section]').forEach(b=>b.onclick=()=>dashboardSections.forEach(id=>el(id).hidden=id!==b.dataset.section));
   action('copy',async()=>{const url=new URL('./lesson7.html',location.href);url.search='?mode=join&code='+code;await navigator.clipboard.writeText(url.href);notice('Join link copied.');});
   action('startClass',()=>control('start'));action('endClass',()=>{if(confirm('Close this classroom to students?'))return control('close');});
+  el<HTMLSelectElement>('quickProgrammer').onchange=event=>void control('assign-programmer',(event.target as HTMLSelectElement).value).catch(err=>notice(err.message));
   action('deleteClass',async()=>{if(confirm('Permanently delete this classroom and its student records?')){await api(endpoint(),undefined,'DELETE');clearTimeout(pollId);room=undefined;await teacherHome();}});
   action('openShared',()=>enterActivity(false));action('restore',()=>control('restore'));
   action('previous',()=>control('activity',Math.max(0,activity-1)));action('next',()=>control('activity',Math.min(activities.length-1,activity+1)));
@@ -240,7 +242,8 @@ function updateDashboard(){
   const quiz=r.quiz;
   el('quizLive').innerHTML=`<h2>${esc(quiz.prompt)}</h2><p>${quiz.left?'Paused':quiz.open?Math.max(0,Math.ceil((quiz.ends-Date.now())/1000))+' s':'Closed'} · ${quiz.submissions?.length??0} submitted</p>${quiz.options.map((opt,i)=>`<p>${esc(opt)} · ${quiz.distribution?.[i]??0}</p>`).join('')}${r.roster?.map(s=>`<p>${esc(s.label)} · ${quiz.submissions?.includes(s.id)?'Submitted':'Waiting'}</p>`).join('')??''}${leaderboard(quiz.leaderboard)}`;
   const rosterChoices='<option value="">Choose</option>'+(r.roster??[]).map(s=>`<option value="${s.id}">${esc(s.label)}</option>`).join('');
-  for(const id of ['programmer','builder'])if(el(id)!==document.activeElement)el(id).innerHTML=rosterChoices;
+  for(const id of ['programmer','builder','quickProgrammer'])if(el(id)!==document.activeElement)el(id).innerHTML=rosterChoices;
+  if(el('quickProgrammer')!==document.activeElement)el<HTMLSelectElement>('quickProgrammer').value=r.programmer;
   for(const [id,value] of Object.entries({activitySelect:r.activity,phase:r.phase,permission:r.permission,programmer:r.programmer,pacing:r.pacing,builder:r.builder??'',threshold:r.threshold}))if(el(id)!==document.activeElement)(el<HTMLInputElement>(id)).value=String(value);
   for(const [id,value] of Object.entries({focusEnabled:r.focus,hints:r.hints,guide:r.guide,solution:r.solution,released:r.released}))if(el(id)!==document.activeElement)el<HTMLInputElement>(id).checked=value;
   el('contributions').innerHTML=(r.events??[]).slice(-10).reverse().map(e=>`<p>${esc(e.name)} saved revision ${e.revision} in activity ${e.activity+1}</p>`).join('');
@@ -386,23 +389,38 @@ function showLab(preview:boolean){
   slider.oninput=()=>split.style.setProperty('--split',slider.value+'%');el('permissionStatus').after(slider);
   displayTask();
 }
+let guideRender=0;
 function showGuide(){
-  Array.from(el('blockArea').querySelectorAll<HTMLElement>('.blocklyToolboxCategory')).find(item=>item.textContent?.trim()==='Tools')?.classList.add('guideTarget');
+  const render=++guideRender;
   const blocks=(reference(activity).blocks as {blocks:Block[]}).blocks;
-  const steps:Block[]=[];
-  for(const first of blocks)for(let block:Block|undefined=first;block;block=block.next?.block)steps.push(block);
+  const steps:{block:Block;root:Block;position:number}[]=[];
+  for(const root of blocks) {
+    let position=0;
+    for(let block:Block|undefined=root;block;block=block.next?.block)steps.push({block,root,position:position++});
+  }
   guideStep=Math.min(guideStep,steps.length-1);
-  const expected=steps[guideStep];
+  const {block:expected,root,position}=steps[guideStep];
+  const category=expected.type.startsWith('lab_tool')||expected.type==='lab_beep'?'Tools':
+    expected.type.startsWith('procedures_')?'My Blocks':expected.type==='lab_start'?'Events':
+    expected.type==='lab_until'?'Control':expected.type==='lab_zero'?'Sensors':'Movement';
+  el('blockArea').querySelectorAll<HTMLElement>('.blocklyToolboxCategory').forEach(item=>item.classList.toggle('guideTarget',item.textContent?.trim()===category));
   const name=expected.type.replace(/^lab_/,'').replaceAll('_',' ');
   let panel=el('floatingGuide');
   if(!panel){panel=document.createElement('aside');panel.id='floatingGuide';panel.setAttribute('aria-label','Programming guide');el('activityBody').append(panel);}
-  panel.innerHTML=`<h2>Guide · ${guideStep+1}/${steps.length}</h2><p>Add or configure this block.</p><p class="blockChip">${esc(name)} ${esc(Object.values(expected.fields??{}).join(' · '))}</p><div class="toolbar"><button id="guidePrev" ${guideStep?'':'disabled'}>Previous</button><button id="guideNext">Next</button><button id="guideHide">Minimize</button><button id="guideClose">Close</button></div><p id="guideStatus"></p>`;
+  panel.innerHTML=`<h2>Guide · ${guideStep+1}/${steps.length}</h2><p>Open <strong>${category}</strong> and add or configure this block.</p><p class="blockChip">${esc(name)} ${esc(Object.values(expected.fields??{}).join(' · '))}</p><div class="toolbar"><button id="guidePrev" ${guideStep?'':'disabled'}>Previous</button><button id="guideNext">Next</button><button id="guideHide">Minimize</button><button id="guideClose">Close</button></div><p id="guideStatus"></p>`;
   action('guidePrev',()=>{guideStep--;showGuide();});
   action('guideHide',()=>panel.remove());action('guideClose',()=>panel.remove());
   action('guideNext',()=>{if(guideStep<steps.length-1){guideStep++;showGuide();}else panel.remove();});
   const validate=()=>{
-    if(!panel.isConnected||!el('guideNext'))return;
-    const matched=workspace?.getAllBlocks(false).some(block=>block.type===expected.type && Object.entries(expected.fields??{}).every(([field,value])=>String(block.getFieldValue(field))===String(value)));
+    if(!panel.isConnected||render!==guideRender)return;
+    const matches=(block:Blockly.Block|null,spec:Block)=>block?.type===spec.type &&
+      Object.entries(spec.fields??{}).every(([field,value])=>String(block.getFieldValue(field))===String(value));
+    const matched=workspace?.getTopBlocks(false).some(top=>{
+      if(!matches(top,root))return false;
+      let candidate:Blockly.Block|null=top;
+      for(let index=0;index<position;index++)candidate=candidate?.getNextBlock()??null;
+      return matches(candidate,expected);
+    });
     el<HTMLButtonElement>('guideNext').disabled=!matched;
     el('guideStatus').textContent=matched?'Block found.':'Add the matching block and settings to continue.';
     requestAnimationFrame(validate);
@@ -539,10 +557,10 @@ function focusChanged(){
   if(current===away)return;
   away=current;
   void api(endpoint('focus'),{away}).catch(()=>{});
-  if(!away&&!document.hidden)notice('Welcome back. Your work is still here.');
+  if(!document.hidden && el('focusReminder')) el('focusReminder').hidden=!!document.fullscreenElement;
 }
 document.addEventListener('visibilitychange',focusChanged);
-document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement)enteredFull=true;focusChanged();});
+document.addEventListener('fullscreenchange',()=>{if(document.fullscreenElement){enteredFull=true;if(el('focusReminder'))el('focusReminder').hidden=true;}focusChanged();});
 requestAnimationFrame(animate);
 if(mode==='teacher'){
   if(signed&&code)connect(code);

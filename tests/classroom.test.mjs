@@ -44,11 +44,16 @@ test('classroom permissions, revisions, privacy, quiz, and reconnect are enforce
  await request(room+'/join',{id:'1'},null,409);
  const control=(action,value)=>request(room+'/control',{action,value},teacher);
  await control('start');
+ assert.equal((await request(room,null,one)).canEdit,false);
+ await control('assign-programmer','1');
+ assert.equal((await request(room,null,two)).canEdit,false);
  const three=await join('3');
  assert.equal((await request(room,null,three)).started,true);
  await request(room+'/control',{action:'close'},one,401);
  const snapshot={blocks:{languageVersion:0,blocks:[{type:'lab_start'}]}};
  await request(room+'/workspace',{workspace:snapshot,revision:0,activity:0},one);
+ await request(room+'/workspace',{workspace:{},revision:1,activity:0},two,403);
+ await control('permission','everyone');
  await request(room+'/workspace',{workspace:{},revision:0,activity:0},two,409);
  assert.deepEqual((await request(room,null,two)).workspace,snapshot);
  await control('permission','locked');

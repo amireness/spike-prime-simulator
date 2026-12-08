@@ -1,7 +1,7 @@
 ﻿import { createServer } from 'node:http';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { createReadStream, statSync } from 'node:fs';
+import { createReadStream, statSync, existsSync } from 'node:fs';
 import { resolve, sep, extname } from 'node:path';
 import { activities, grade, questions, quiz } from '../src/lesson7/content.mjs';
 import * as Blockly from 'blockly';
@@ -26,6 +26,11 @@ const error = (status, message) => Object.assign(Error(message), {status});
 const rate = new Map();
 const server = createServer(async (req,res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/healthz' && (req.method === 'GET' || req.method === 'HEAD')) {
+    const ready = existsSync(resolve(root,'lesson7.html')) && !!db.prepare('SELECT 1 AS ready').get()?.ready;
+    res.writeHead(ready ? 200 : 503, {'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'});
+    return res.end(req.method === 'HEAD' ? undefined : ready ? 'ok' : 'not ready');
+  }
   if (!url.pathname.startsWith('/api/')) { serve(req,res,url); return; }
   const origin = req.headers.origin;
   const allowedOrigin = process.env.CLASSROOM_ORIGIN;
@@ -68,7 +73,7 @@ const server = createServer(async (req,res) => {
       const roster=data.roster.map((value,i)=>({id:String(i+1),name:clean(value,30),key:'',seen:0,answers:{},focus:null,hints:0,guide:0}));
       let code;
       do { code=randomBytes(4).toString('hex').slice(0,7).toUpperCase(); } while(db.prepare('SELECT 1 FROM rooms WHERE code=?').get(code));
-      const room={name,roster,started:false,closed:false,activity:0,phase:'team',permission:'everyone',programmer:'',focus:true,threshold:30,hints:true,guide:true,released:false,pacing:'teacher',pages:{},sequence:0,quiz:{index:0,ends:0,left:0,open:false,reveal:false,leaderboard:false,answers:{}},events:[]};
+      const room={name,roster,started:false,closed:false,activity:0,phase:'team',permission:'designated',programmer:'',focus:true,threshold:30,hints:true,guide:true,released:false,pacing:'teacher',pages:{},sequence:0,quiz:{index:0,ends:0,left:0,open:false,reveal:false,leaderboard:false,answers:{}},events:[]};
       db.prepare('INSERT INTO rooms VALUES(?,?,?)').run(code,JSON.stringify(room),Date.now()+7*day);
       db.prepare('INSERT OR REPLACE INTO saved VALUES(1,?)').run(JSON.stringify(roster.map(s=>s.name)));
       return send({code});
@@ -143,6 +148,10 @@ const server = createServer(async (req,res) => {
           }
           break;
         case 'permission': room.permission=choice(data.value,['everyone','designated','locked']);break;
+        case 'assign-programmer':
+          room.programmer=room.roster.some(s=>s.id===data.value)?data.value:'';
+          room.permission='designated';
+          break;
         case 'programmer': case 'builder': room[data.action]=room.roster.some(s=>s.id===data.value)?data.value:'';break;
         case 'pacing': room.pacing=choice(data.value,['teacher','independent']);break;
         case 'focus': case 'hints': case 'guide': case 'released': room[data.action]=data.value===true;break;
