@@ -37,4 +37,4 @@ The tool motor is port D as specified in the reference. The virtual blade pushes
 
 ## Verification
 
-Run `npm test` for compiler, simulation, grading, privacy, revision, and permission tests. A local production build was also tested in Chrome with an authenticated teacher and three isolated student contexts. The browser scenario created a classroom, joined two seats before starting and one after, submitted and revealed a quiz answer, changed workspace permissions and phases, submitted an individual answer, verified teacher-only results, and reconnected a student.
+Run `npm test` for compiler, simulation, grading, privacy, revision, and permission tests. A local production build was also tested in Chrome with an authenticated teacher and three isolated student contexts. The browser scenario created a classroom, joined two seats before starting and one after, submitted and revealed a quiz answer, rejected a simultaneous stale edit, synchronized the accepted Blockly revision, ran and reset the shared simulator, replayed privately in an assessment phase, checked teacher-only results, and reconnected a student.
