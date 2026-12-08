@@ -37,7 +37,7 @@ app.innerHTML = `
       <div class="welcome-copy">
         <h1>Choose a lesson</h1>
         <nav id="lessonSelect" class="lesson-select" aria-label="Lessons"></nav>
-        <a class="lesson-seven-link" href="./lesson7.html"><span>Lesson 7</span> Time for an Upgrade: Push, Pull &amp; Lift</a>
+        <a class="lesson-seven-link" href="./lesson7.html"><span>Lesson 7</span> Robot Attachments</a>
         <form id="startForm">
           <label>Student nickname<input id="studentName" maxlength="30" required autocomplete="off" placeholder="e.g. Alex"></label>
           <label>Robot name<input id="robotName" maxlength="24" required placeholder="e.g. Bolt"></label>
@@ -1142,4 +1142,3 @@ setInterval(updateClock, 300);
 welcome();
 setupOffline(get('offlineStatus'), button('appUpdate'));
 requestAnimationFrame(frame);
-

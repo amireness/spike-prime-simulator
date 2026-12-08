@@ -1,9 +1,12 @@
-﻿import * as Blockly from 'blockly';
+import * as Blockly from 'blockly';
 import { blankWorkspace, createWorkspace, lessonToolbox, compileMyBlocks } from '../blocks';
 import { createArena } from '../arena';
 import { Simulator } from '../simulator';
 import { setupOffline } from '../offline';
 import { activities, grade, lessonTitle, questions, quiz } from './content.mjs';
+import { lessonSevenGuides } from './guide-steps';
+import { checkGuide, guidePreview, type GuideBlock } from './guide-validation';
+import { reference } from './guide-programs';
 import './tool-blocks';
 import './style.css';
 
@@ -69,20 +72,6 @@ const componentPhotos:Record<number,[string,string]> = {
   3:['SPIKE Prime Distance Sensor',official+'blt1f69092ad97aafc2/5f50d08090c20c26dd8802a6/45604_prod_01.jpg?locale=en-us'],
   4:['SPIKE Prime Force Sensor',official+'blt24a67f95af119b6e/62711ac06ed4423afc98da94/45606_prod_TECHNIC_Force_Sensor_01.png?locale=en-us'],
 };
-const speed=(value:number)=>({type:'lab_tool_speed',fields:{VALUE:value}});
-const move=(direction:number,amount:number,unit='degrees')=>({type:'lab_tool_move',fields:{DIR:String(direction),AMOUNT:amount,UNIT:unit}});
-const drive=(amount:number)=>({type:'lab_move',fields:{DIR:'1',AMOUNT:amount,UNIT:'cm'}});
-const beep={type:'lab_beep',fields:{NOTE:60,SECONDS:.2}};
-type Block={type:string;fields?:Record<string,unknown>;next?:{block:Block};inputs?:Record<string,unknown>;extraState?:object;x?:number;y?:number};
-const chain=(items:Block[])=>items.reduceRight<Block|undefined>((next,block)=>next?{...block,next:{block:next}}:block,undefined);
-const call=(name:string):Block=>({type:'procedures_callnoreturn',fields:{NAME:name},extraState:{name}});
-const define=(name:string,items:Block[]):Block=>({type:'procedures_defnoreturn',fields:{NAME:name},inputs:{STACK:{block:chain(items)}},x:380,y:25});
-const reference=(index:number):Snapshot=>{
-  const turn:Block[]=[{type:'lab_zero'},{type:'lab_drive',fields:{STEER:100}},{type:'lab_until',inputs:{COND:{block:{type:'lab_eq',inputs:{LEFT:{block:{type:'lab_yaw'}},RIGHT:{shadow:{type:'lab_number',fields:{VALUE:90}}}}}}}},{type:'lab_stop'}];
-  const programs:Record<number,Block[]>={2:[call('Move and Turn'),call('Move and Turn'),call('Move and Turn')],4:[speed(50),move(-1,1,'seconds'),move(1,1,'seconds')],5:[speed(25),move(-1,1,'seconds'),speed(50),move(-1,1,'seconds'),speed(100),move(-1,1,'seconds')],6:[speed(50),move(-1,70),move(-1,180)],7:[move(-1,70),beep,move(1,70)],8:[speed(100),move(-1,1,'seconds'),move(1,70),beep,move(1,180)],9:[call('Lift')],10:[call('Push crate')],11:[speed(100),move(-1,1,'seconds'),move(1,70),beep,move(1,180)]};
-  const definitions:Record<number,Block>={2:define('Move and Turn',[drive(20),...turn]),9:define('Lift',[speed(50),move(-1,90)]),10:define('Push crate',[drive(44)])};
-  return {blocks:{languageVersion:0,blocks:[{...chain([{type:'lab_start'},...(programs[index]??[])]),x:32,y:25},...(definitions[index]?[definitions[index]]:[])]}};
-};
 const tasks:Record<number,[string,string,string[]]> = {
   2:['Create Move and Turn. Move forward 20 cm, turn right 90°, and call the block three times.','The same My Block should move and turn the robot three times.',['Write both actions once inside the definition.','Use the Movement and Sensors categories for the turn.']],
   4:['Set motor D to 50%. Move for 1 second, then compare the two directions.','Read the shaft angle and check which way the tool moves.',['Direction tells the motor which way to turn.','Open Tools for the motor D blocks.']],
@@ -95,7 +84,7 @@ const tasks:Record<number,[string,string,string[]]> = {
   11:['Answer each question on your own. Replay the program to inspect the motor and tool.','Submit your own answers.',['Use the telemetry under the robot.']],
 };
 function shell(content:string,wide=false){
-  app.innerHTML=`<header class="top"><a href="./index.html">← Robot Academy</a><span>Lesson 7</span><strong>${lessonTitle}</strong><span id="offlineStatus" hidden></span><button id="appUpdate" hidden>Reload to update</button></header><p id="message" role="status"></p><div id="focusReminder" role="status" hidden>Welcome back. Your work is still here. <button id="reenterFull">Reenter Full Screen</button></div><main class="${wide?'wide':'card'}">${content}</main><dialog id="modal"></dialog>`;
+  app.innerHTML=`<header class="top"><a href="./index.html">← Robot Academy</a><strong>${lessonTitle}</strong><span id="offlineStatus" hidden></span><button id="appUpdate" hidden>Reload to update</button></header><p id="message" role="status"></p><div id="focusReminder" role="status" hidden>Welcome back. Your work is still here. <button id="reenterFull">Reenter Full Screen</button></div><main class="${wide?'wide':'card'}">${content}</main><dialog id="modal"></dialog>`;
   action('reenterFull',fullscreen);
   if(!lessonRunning){setupOffline(el('offlineStatus'),el('appUpdate'));lessonRunning=true;}
 }
@@ -131,7 +120,7 @@ async function login(){
 }
 async function teacherHome(){
   const list=await api<{rooms:{code:string;name:string}[];roster:string[]}>('rooms');
-  shell(`<p>Signed in as teacher</p><h1>Create Classroom</h1><form id="create"><label>Classroom name<input id="className" required maxlength="60"></label><label>Lesson<select><option>7 · ${lessonTitle}</option></select></label>
+  shell(`<p>Signed in as teacher</p><h1>Create Classroom</h1><form id="create"><label>Classroom name<input id="className" required maxlength="60"></label><label>Lesson<select><option>${lessonTitle}</option></select></label>
   <h2>Student roster</h2><div id="rosterEditor"></div><button type="button" id="addName">Add name</button> <button type="button" id="reuseRoster" ${list.roster.length?'':'disabled'}>Reuse last roster</button><button class="primary">Create Classroom</button></form>
   <h2>Saved classrooms</h2><div id="rooms">${list.rooms.map(r=>`<button data-code="${r.code}">${esc(r.name)} · ${r.code}</button>`).join('')}</div><button id="preview">Open teaching materials</button> <button id="logout">Sign out</button>`);
   const drawRoster=()=>{
@@ -270,7 +259,7 @@ function leaderboard(rows:Room['quiz']['leaderboard']){
   return rows?.length?`<h3>Quiz leaderboard</h3><ol>${rows.map(r=>`<li>${esc(r.name)} · ${r.score} correct</li>`).join('')}</ol>`:'';
 }
 function enterActivity(preview:boolean){
-  workspace?.dispose();workspace=undefined;arena?.dispose();arena=undefined;
+  clearGuide();workspace?.dispose();workspace=undefined;arena?.dispose();arena=undefined;
   simulator.reset();audioPlaying='';revision=-1;playback=0;guideStep=0;hintStep=0;applying=false;conflict=false;draft=undefined;
   if(!room||preview){saved.activity=activity;saveLocal();}
   if(mode!=='teacher'&&room)draft=readDraft();
@@ -278,7 +267,7 @@ function enterActivity(preview:boolean){
   shell(`<div class="activity-head"><div><h1>${activities[activity][0]}</h1><p id="modeLabel"></p></div><progress value="${activity+1}" max="${activities.length}" aria-label="Lesson activity"></progress><span id="presence"></span><button id="full">Full Screen</button>
   ${room&&mode==='teacher'?'<button id="backDash">Dashboard</button>':''}
   ${!room||room.pacing==='independent'?'<button id="backActivity">Previous</button><button id="nextActivity">Next</button>':''}</div><div id="activityBody"></div>`,true);
-  action('full',fullscreen);action('backDash',()=>{workspace?.dispose();workspace=undefined;arena?.dispose();arena=undefined;dashboard();updateDashboard();});
+  action('full',fullscreen);action('backDash',()=>{clearGuide();workspace?.dispose();workspace=undefined;arena?.dispose();arena=undefined;dashboard();updateDashboard();});
   action('backActivity',()=>goActivity(-1,preview));action('nextActivity',()=>goActivity(1,preview));
   if(activity===0)showQuiz(preview);
   else if(activity===1){
@@ -382,49 +371,74 @@ function showLab(preview:boolean){
   action('draftDownload',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(draft)],{type:'application/json'}));a.download='robot-academy-draft.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);});
   if(preview||room?.solution){
     const button=document.createElement('button');button.textContent='Reference program';
-    button.onclick=()=>{if(room&&!room.canEdit){modal('<h2>Reference program</h2><pre>'+esc(JSON.stringify(reference(activity),null,2))+'</pre>');}else loadWorkspace(reference(activity));};el('permissionStatus').after(button);
+    button.onclick=()=>{if(room&&!room.canEdit){modal('<h2>Reference program</h2><div id="referenceVisual" aria-label="Blockly reference program"></div>'); const preview=renderGuideBlocks(el('referenceVisual'),reference(activity)); el<HTMLDialogElement>('modal').addEventListener('close',()=>preview.dispose(),{once:true});}else loadWorkspace(reference(activity));};el('permissionStatus').after(button);
   }
   const split=el('split');
   const slider=document.createElement('input');slider.type='range';slider.min='35';slider.max='72';slider.value='60';slider.setAttribute('aria-label','Programming workspace width');
   slider.oninput=()=>split.style.setProperty('--split',slider.value+'%');el('permissionStatus').after(slider);
   displayTask();
 }
-let guideRender=0;
+﻿let guideRender=0;
+let guideWorkspace:Blockly.WorkspaceSvg|undefined;
+let guideHighlight:Element|undefined;
+function clearGuide(){
+  guideRender++;
+  guideWorkspace?.dispose();
+  guideWorkspace=undefined;
+  guideHighlight?.classList.remove('guideAttachment');
+  guideHighlight=undefined;
+  el('blockArea')?.querySelectorAll('.guideTarget').forEach(node=>node.classList.remove('guideTarget'));
+  el('floatingGuide')?.remove();
+}
+function renderGuideBlocks(container:HTMLElement,snapshot:Snapshot){
+  const visual=Blockly.inject(container,{readOnly:true,scrollbars:false,sounds:false,renderer:'zelos',
+    media:import.meta.env.BASE_URL+'blockly-media/',move:{drag:false,wheel:false,scrollbars:false},
+    zoom:{controls:false,wheel:false,startScale:.8,minScale:.16,maxScale:.9}});
+  Blockly.Events.disable();
+  try{Blockly.serialization.workspaces.load(snapshot,visual);}
+  finally{Blockly.Events.enable();}
+  Blockly.svgResize(visual);
+  visual.zoomToFit();
+  return visual;
+}
 function showGuide(){
-  const render=++guideRender;
-  const blocks=(reference(activity).blocks as {blocks:Block[]}).blocks;
-  const steps:{block:Block;root:Block;position:number}[]=[];
-  for(const root of blocks) {
-    let position=0;
-    for(let block:Block|undefined=root;block;block=block.next?.block)steps.push({block,root,position:position++});
-  }
+  const steps=lessonSevenGuides[activity];
+  if(!steps?.length||!workspace)return;
+  clearGuide();
+  const render=guideRender;
+  const roots=(reference(activity).blocks as {blocks:GuideBlock[]}).blocks;
   guideStep=Math.min(guideStep,steps.length-1);
-  const {block:expected,root,position}=steps[guideStep];
-  const category=expected.type.startsWith('lab_tool')||expected.type==='lab_beep'?'Tools':
-    expected.type.startsWith('procedures_')?'My Blocks':expected.type==='lab_start'?'Events':
-    expected.type==='lab_until'?'Control':expected.type==='lab_zero'?'Sensors':'Movement';
-  el('blockArea').querySelectorAll<HTMLElement>('.blocklyToolboxCategory').forEach(item=>item.classList.toggle('guideTarget',item.textContent?.trim()===category));
-  const name=expected.type.replace(/^lab_/,'').replaceAll('_',' ');
-  let panel=el('floatingGuide');
-  if(!panel){panel=document.createElement('aside');panel.id='floatingGuide';panel.setAttribute('aria-label','Programming guide');el('activityBody').append(panel);}
-  panel.innerHTML=`<h2>Guide · ${guideStep+1}/${steps.length}</h2><p>Open <strong>${category}</strong> and add or configure this block.</p><p class="blockChip">${esc(name)} ${esc(Object.values(expected.fields??{}).join(' · '))}</p><div class="toolbar"><button id="guidePrev" ${guideStep?'':'disabled'}>Previous</button><button id="guideNext">Next</button><button id="guideHide">Minimize</button><button id="guideClose">Close</button></div><p id="guideStatus"></p>`;
-  action('guidePrev',()=>{guideStep--;showGuide();});
-  action('guideHide',()=>panel.remove());action('guideClose',()=>panel.remove());
-  action('guideNext',()=>{if(guideStep<steps.length-1){guideStep++;showGuide();}else panel.remove();});
+  const item=steps[guideStep];
+  el('blockArea').querySelectorAll<HTMLElement>('.blocklyToolboxCategory').forEach(node=>node.classList.toggle('guideTarget',node.textContent?.trim()===item.category));
+  const panel=document.createElement('aside');
+  panel.id='floatingGuide';
+  panel.setAttribute('aria-label','Programming guide');
+  panel.innerHTML='<h2>Guide · '+(guideStep+1)+'/'+steps.length+'</h2><p class="guideInstruction">'+esc(item.instruction)+'</p>'+
+    '<p class="guideCaption">Your code should look like this</p><div id="guideVisual" aria-label="'+esc(item.name)+' Blockly preview"></div>'+
+    '<p id="guideStatus" role="status"></p><div class="toolbar"><button id="guidePrev" '+(guideStep?'':'disabled')+'>Previous</button>'+
+    '<button id="guideNext" disabled>'+(guideStep===steps.length-1?'Finish':'Next')+'</button><button id="guideHide">Minimize</button><button id="guideClose">Close</button></div>';
+  el('activityBody').append(panel);
+  guideWorkspace=renderGuideBlocks(el('guideVisual'),{blocks:{languageVersion:0,blocks:[guidePreview(roots,item)]}});
+  action('guidePrev',()=>{guideStep--;showGuide();el('guidePrev').focus();});
+  action('guideHide',()=>{clearGuide();el('guideButton').focus();});
+  action('guideClose',()=>{clearGuide();el('guideButton').focus();});
+  action('guideNext',()=>{if(guideStep<steps.length-1){guideStep++;showGuide();el('guideStatus').focus();}else{clearGuide();el('guideButton').focus();}});
+  el('guideStatus').tabIndex=-1;
   const validate=()=>{
-    if(!panel.isConnected||render!==guideRender)return;
-    const matches=(block:Blockly.Block|null,spec:Block)=>block?.type===spec.type &&
-      Object.entries(spec.fields??{}).every(([field,value])=>String(block.getFieldValue(field))===String(value));
-    const matched=workspace?.getTopBlocks(false).some(top=>{
-      if(!matches(top,root))return false;
-      let candidate:Blockly.Block|null=top;
-      for(let index=0;index<position;index++)candidate=candidate?.getNextBlock()??null;
-      return matches(candidate,expected);
-    });
-    el<HTMLButtonElement>('guideNext').disabled=!matched;
-    el('guideStatus').textContent=matched?'Block found.':'Add the matching block and settings to continue.';
-    requestAnimationFrame(validate);
-  };validate();
+    if(!panel.isConnected||render!==guideRender||!workspace)return;
+    const {message,anchor}=checkGuide(workspace,roots[item.target.stack],item);
+    const highlight=(anchor as Blockly.BlockSvg|null)?.getSvgRoot();
+    if(highlight!==guideHighlight){
+      guideHighlight?.classList.remove('guideAttachment');
+      guideHighlight=highlight??undefined;
+      guideHighlight?.classList.add('guideAttachment');
+    }
+    el<HTMLButtonElement>('guideNext').disabled=!message.startsWith('Ready.');
+    const status=message==='Ready.'?'Ready. Select '+(guideStep===steps.length-1?'Finish':'Next')+'.':message;
+    if(el('guideStatus').textContent!==status)el('guideStatus').textContent=status;
+    setTimeout(validate,150);
+  };
+  validate();
 }
 function assessment(preview:boolean){
   const qs=questions[activity]??[];
@@ -569,4 +583,3 @@ if(mode==='teacher'){
 }else if(mode==='join')join();
 else if(mode==='student'){activity=saved.activity??0;enterActivity(false);}
 else landing();
-

@@ -1,4 +1,4 @@
-﻿export const lessonTitle = 'Time for an Upgrade: Push, Pull & Lift';
+export const lessonTitle = 'Lesson 7: Robot Attachments';
 export const activities = [
   ['Warm-up quiz', 5], ['Remember My Blocks?', 3], ['My Blocks practice', 4],
   ['Meet the robot tools', 4], ['Motor direction and duration', 6], ['Motor speed', 4],
