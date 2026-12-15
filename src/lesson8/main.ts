@@ -40,21 +40,44 @@ function on(id: string, action: () => unknown) {
   };
 }
 
-/** Reuse the teacher login or claim a nickname once per browser and room. */
+/** Claim a seat with one tap and save its token for the existing reconnect flow. */
+function showNamePicker() {
+  const names = ['Addison', 'Tyler', 'Leo', 'Aiden'];
+  main.innerHTML = `<section class="name-picker"><h1>Tap your name to join</h1>
+    ${names.map((name) => `<button class="primary" type="button">${name}</button>`).join('')}
+  </section>`;
+  const buttons = main.querySelectorAll('button');
+  for (const choice of buttons) {
+    choice.onclick = async () => {
+      // A second tap during the request would create another seat.
+      buttons.forEach((item) => (item.disabled = true));
+      el('notice').textContent = '';
+      try {
+        const { token } = await request<{ token: string }>('', 'rooms/' + code + '/join', {
+          name: choice.textContent,
+        });
+        storage.setItem(key, token);
+        location.reload();
+      } catch (error) {
+        buttons.forEach((item) => (item.disabled = false));
+        report(error as Error);
+      }
+    };
+  }
+}
+
+/** Resume the saved room session before showing either sign-in screen. */
 async function enter() {
   if (!teacher && !code) throw Error('Open the full student link from your teacher.');
   if (!token) {
-    main.innerHTML = `<form><h1>${teacher ? 'Teacher sign in' : 'Join Mission Ready'}</h1>
-      <label>${teacher ? 'Classroom password' : 'Nickname'} <input required id="entry" type="${teacher ? 'password' : 'text'}" maxlength="${teacher ? 256 : 30}"></label>
-      <button class="primary">${teacher ? 'Sign in' : 'Join'}</button></form>`;
+    if (!teacher) return showNamePicker();
+    main.innerHTML = `<form><h1>Teacher sign in</h1>
+      <label>Classroom password <input required id="entry" type="password" maxlength="256"></label>
+      <button class="primary">Sign in</button></form>`;
     main.querySelector('form')!.onsubmit = (event) => {
       event.preventDefault();
       const value = (el('entry') as HTMLInputElement).value;
-      request<{ token: string }>(
-        '',
-        teacher ? 'login' : 'rooms/' + code + '/join',
-        teacher ? { password: value } : { name: value },
-      )
+      request<{ token: string }>('', 'login', { password: value })
         .then((reply) => {
           storage.setItem(key, reply.token);
           location.reload();
@@ -101,7 +124,7 @@ function mount() {
     <strong id="who"></strong><span id="people"></span></section>
     <dialog><button id="close">Close</button><article></article></dialog>
     <section class="bar"><button id="back">← Back</button><h2 id="title"></h2><button id="next">Next →</button></section>
-    <div class="grid"><section><h2 id="prompt"></h2><p id="help"></p>
+    <div class="grid"><section><h2 id="prompt"></h2><div id="help"></div>
     <p id="paper" hidden>Give everyone time to answer privately, on paper or aloud. Then click Next.</p>
     <div id="writing"><textarea maxlength="1200" rows="6" aria-labelledby="prompt"></textarea>
     <p id="check"></p><button class="primary" id="send">Send privately</button> <span id="sent" role="status"></span></div>
@@ -240,7 +263,8 @@ function show(index: number) {
   const coding = index === 2 || index === 3;
   el('title').textContent = index + 1 + '/5 · ' + title + ' · ' + time + ' min';
   el('prompt').textContent = prompt;
-  el('help').innerHTML = help;
+  el('help').innerHTML = `<ol>${help.directions.map((line) => `<li>${line}</li>`).join('')}</ol>` +
+    ('example' in help ? `<p>${help.example}</p>` : '');
   button('back').disabled = !index;
   button('next').disabled = index === 4;
   button('next').classList.toggle('primary', teacher && !coding);
@@ -252,18 +276,13 @@ function show(index: number) {
       index === 4
         ? 'Take individual answers on paper or aloud. Stop projecting before opening Private responses.'
         : 'Everyone answers privately, on paper or aloud. Then click Next.';
-  el('hint').hidden = index !== 1 && !coding;
+  el('hint').hidden = !help.hint;
   (el('hint') as HTMLDetailsElement).open = false;
-  el('clue').textContent =
-    index === 1
-      ? 'What blocks the path? Where should the crates stop?'
-      : 'The blade starts 44 cm from the center of Delivery. Try changing just one number.';
-  el('check').textContent =
-    index === 1
-      ? 'Could someone follow your steps in order?'
-      : 'Only you and your teacher can read this.';
-  main.querySelector('textarea')!.value =
-    sessionStorage.getItem(draftKey()) ?? room.answers?.[index] ?? '';
+  el('clue').textContent = help.hint;
+  el('check').textContent = 'Only you and your teacher can read this.';
+  const area = main.querySelector('textarea')!;
+  area.placeholder = help.placeholder;
+  area.value = sessionStorage.getItem(draftKey()) ?? room.answers?.[index] ?? '';
   el('sent').textContent = '';
   el('run').textContent = index === 3 ? '▶ Run again' : '▶ Run mission';
   if (coding) requestAnimationFrame(() => Blockly.svgResize(workspace));
