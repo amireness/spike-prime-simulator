@@ -1,0 +1,186 @@
+﻿* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #edf3fa;
+  color: #183054;
+  font:
+    16px/1.45 system-ui,
+    sans-serif;
+}
+header {
+  background: #142c50;
+  color: white;
+  padding: 16px 4vw;
+}
+header strong {
+  margin-left: 16px;
+  color: #ffdc65;
+}
+header a {
+  color: white;
+}
+main,
+#notice {
+  width: min(1450px, 96%);
+  margin: auto;
+}
+#notice {
+  color: #953322;
+}
+main {
+  display: grid;
+  gap: 12px;
+  padding: 14px 0;
+}
+section,
+form,
+dialog {
+  background: white;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid #d8e0eb;
+  min-width: 0;
+}
+form {
+  margin: 6vh auto;
+  max-width: 100%;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0 0 12px;
+}
+h2 {
+  font-size: 1.24rem;
+}
+.bar {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.bar h2 {
+  margin: 0;
+  flex: 1;
+}
+.grid {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 14px;
+  min-width: 0;
+}
+button,
+input,
+select,
+textarea,
+summary {
+  font: inherit;
+  padding: 10px 14px;
+  border: 1px solid #bfcee2;
+  border-radius: 10px;
+  background: white;
+  color: inherit;
+  max-width: 100%;
+}
+button,
+summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+button:hover,
+summary:hover {
+  background: #e3eeff;
+}
+button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.primary,
+.primary:hover {
+  background: #164dc0;
+  color: white;
+}
+textarea {
+  width: 100%;
+  resize: vertical;
+}
+details {
+  margin-top: 14px;
+}
+dialog {
+  width: min(620px, 96vw);
+  max-height: 80dvh;
+  overflow-y: auto;
+  color: inherit;
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  background: #10274999;
+}
+dialog p,
+#responses {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#close {
+  position: sticky;
+  top: 0;
+  float: right;
+}
+#blocks {
+  height: clamp(350px, 49vh, 630px);
+  position: relative;
+  margin-top: 12px;
+}
+#model {
+  height: 320px;
+  position: relative;
+}
+#field svg {
+  display: block;
+  max-height: 40vh;
+  width: 100%;
+  background: #f2f7fc;
+  border-radius: 12px;
+  margin: 10px auto;
+  font: bold 3px system-ui;
+  fill: #183054;
+}
+#goals {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+#goals span {
+  background: #edf2f9;
+  border-radius: 8px;
+  padding: 6px;
+  font-weight: 650;
+}
+#goals .yes {
+  background: #ccf6df;
+  color: #075838;
+}
+#feedback {
+  font-weight: 700;
+  color: #144ab1;
+}
+#times {
+  display: block;
+  margin-bottom: 8px;
+}
+@media (max-width: 850px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  section {
+    padding: 10px;
+  }
+}

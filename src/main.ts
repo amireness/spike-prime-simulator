@@ -38,6 +38,7 @@ app.innerHTML = `
         <h1>Choose a lesson</h1>
         <nav id="lessonSelect" class="lesson-select" aria-label="Lessons"></nav>
         <a class="lesson-seven-link" href="./lesson7.html"><span>Lesson 7</span> Robot Attachments</a>
+        <a class="lesson-seven-link" href="./lesson8.html?mode=teacher"><span>Lesson 8</span> Mission Ready</a>
         <form id="startForm">
           <label>Student nickname<input id="studentName" maxlength="30" required autocomplete="off" placeholder="e.g. Alex"></label>
           <label>Robot name<input id="robotName" maxlength="24" required placeholder="e.g. Bolt"></label>

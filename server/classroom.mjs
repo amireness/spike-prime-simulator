@@ -8,6 +8,7 @@ import * as Blockly from 'blockly';
 import { blankWorkspace, compileMyBlocks } from '../src/blocks.ts';
 import { Simulator } from '../src/simulator.ts';
 import '../src/lesson7/tool-blocks.ts';
+import { RescueRun, summarize } from '../src/lesson8/mission.ts';
 
 const secret = process.env.CLASSROOM_PASSWORD;
 if (!secret || secret.length < 12) throw Error('Set CLASSROOM_PASSWORD to a unique password of at least 12 characters.');
@@ -66,16 +67,25 @@ const server = createServer(async (req,res) => {
     }
     if(url.pathname==='/api/rooms'){
       requireTeacher(); purge();
-      if(req.method==='GET') return send({rooms:db.prepare('SELECT code,data FROM rooms ORDER BY expires DESC').all().map(row=>({code:row.code,name:JSON.parse(row.data).name})), roster:JSON.parse(db.prepare('SELECT roster FROM saved WHERE id=1').get()?.roster??'[]')});
+      if(req.method==='GET'){
+        const lesson=url.searchParams.get('lesson')==='8'?8:undefined;
+        const rooms=db.prepare('SELECT code,data FROM rooms ORDER BY expires DESC').all()
+          .map(row=>({code:row.code,...JSON.parse(row.data)}))
+          .filter(room=>room.lesson===lesson).map(({code,name})=>({code,name}));
+        return send({rooms, roster:JSON.parse(db.prepare('SELECT roster FROM saved WHERE id=1').get()?.roster??'[]')});
+      }
       if(req.method!=='POST') throw error(405,'Use POST.');
       const name=clean(data.name,60);
-      if(!Array.isArray(data.roster)||!data.roster.length||data.roster.length>40) throw error(400,'Enter 1–40 first names.');
+      const rescue=data.lesson===8;
+      if(rescue) data.roster=[];
+      if(!Array.isArray(data.roster)||(!rescue&&!data.roster.length)||data.roster.length>40) throw error(400,'Enter 1–40 first names.');
       const roster=data.roster.map((value,i)=>({id:String(i+1),name:clean(value,30),key:'',seen:0,answers:{},focus:null,hints:0,guide:0}));
       let code;
       do { code=randomBytes(4).toString('hex').slice(0,7).toUpperCase(); } while(db.prepare('SELECT 1 FROM rooms WHERE code=?').get(code));
       const room={name,roster,started:false,closed:false,activity:0,phase:'team',permission:'designated',programmer:'',focus:true,threshold:30,hints:true,guide:true,released:false,pacing:'teacher',pages:{},sequence:0,quiz:{index:0,ends:0,left:0,open:false,reveal:false,leaderboard:false,answers:{}},events:[]};
+      if(rescue) Object.assign(room,{lesson:8,started:true,step:0});
       db.prepare('INSERT INTO rooms VALUES(?,?,?)').run(code,JSON.stringify(room),Date.now()+7*day);
-      db.prepare('INSERT OR REPLACE INTO saved VALUES(1,?)').run(JSON.stringify(roster.map(s=>s.name)));
+      if(!rescue) db.prepare('INSERT OR REPLACE INTO saved VALUES(1,?)').run(JSON.stringify(roster.map(s=>s.name)));
       return send({code});
     }
     const match=/^\/api\/rooms\/([A-F0-9]{7})(?:\/([a-z-]+))?$/.exec(url.pathname);
@@ -84,6 +94,7 @@ const server = createServer(async (req,res) => {
     const row=db.prepare('SELECT data FROM rooms WHERE code=? AND expires>?').get(code,Date.now());
     if(!row) throw error(404,'Classroom code not found or expired.');
     const room=JSON.parse(row.data);
+    const rescue=room.lesson===8;
     const student=room.roster.find(s=>s.key===key && !!key);
     const now=Date.now();
     const labels=room.roster.map(s=>({...s,label:room.roster.filter(p=>p.name.toLowerCase()===s.name.toLowerCase()).length>1 ? s.name+' · '+s.id : s.name}));
@@ -94,6 +105,11 @@ const server = createServer(async (req,res) => {
     }
     if(path==='join' && req.method==='POST'){
       throttle('join',180); if(room.closed) throw error(410,'This classroom is closed.');
+      if(rescue){
+        if(room.roster.length>=40) throw error(409,'This room is full.');
+        data.id=String(room.roster.length+1);
+        room.roster.push({id:data.id,name:clean(data.name,30),answers:{}});
+      }
       const seat=room.roster.find(s=>s.id===data.id);
       if(!seat||seat.key) throw error(409,'That name is no longer available.');
       const session=token(); seat.key=hash(session); seat.seen=now; save();
@@ -111,9 +127,16 @@ const server = createServer(async (req,res) => {
     const page=room.pages[activity];
     const privatePlayback=!teacher&&['observe','assessment','prediction'].includes(room.phase);
     const readable=privatePlayback&&page.frozen ? page.frozen : page;
-    const canEdit=teacher || room.started && room.phase==='team' && (room.permission==='everyone'||room.permission==='designated'&&room.programmer===student.id);
+    const canEdit=rescue ? (teacher?'':student.id)===room.programmer :
+      teacher || room.started && room.phase==='team' && (room.permission==='everyone'||room.permission==='designated'&&room.programmer===student.id);
     if(req.method==='GET' && !path){
       if(student&&now-student.seen>=3500){student.seen=now;save();}
+      // Return the running snapshot independently of subsequent edits. Only the
+      // teacher receives other seats' answers, even when a student is driving.
+      if(rescue) return send({lesson:8,step:room.step,programmer:room.programmer,canEdit,
+        self:student?.id,answers:student?.answers,now,workspace:page.workspace,
+        revision:page.revision,playback:page.playback,result:page.result,
+        roster:labels.map(({id,label,seen,answers})=>({id,label,online:seen>now-9000,answers:teacher?answers:undefined}))});
       const leaderboard=Object.entries(quizState.answers).map(([id,entries])=>({name:labels.find(s=>s.id===id).label,score:Object.entries(entries).filter(([i,a])=>a.option===quiz[i][2]).length,time:Object.entries(entries).filter(([i,a])=>a.option===quiz[i][2]).reduce((n,[,a])=>n+a.elapsed,0)})).sort((a,b)=>b.score-a.score||a.time-b.time);
       const ownQuiz=student ? quizState.answers[student.id]?.[quizState.index] : null;
       const source=quiz[quizState.index];
@@ -131,8 +154,16 @@ const server = createServer(async (req,res) => {
           leaderboard:quizState.leaderboard||teacher?leaderboard:undefined}});
     }
     if(req.method!=='POST') throw error(405,'Method unavailable.');
-    if(path==='control'){
+    if(rescue && !['workspace','play','answer','control'].includes(path)) throw error(400,'Unknown action.');
+    if(rescue && path==='answer'){
+      if(!student) throw error(403,'Student seat required.');
+      student.answers[choice(data.index,[0,1,4])]=clean(data.answer,1200,false);
+    } else if(rescue && path==='control' && data.action==='step'){
       requireTeacher();
+      room.step=integer(data.value,5);
+    } else if(path==='control'){
+      requireTeacher();
+      if(rescue) choice(data.action,['assign-programmer']);
       switch(data.action){
         case 'start': room.started=true; break;
         case 'close': room.closed=true; break;
@@ -188,10 +219,11 @@ const server = createServer(async (req,res) => {
       room.events.push({name:teacher?'Teacher':labels.find(s=>s.id===student.id).label,activity,revision:page.revision});
       room.events=room.events.slice(-50);
     } else if(path==='play'){
+      if(rescue && (!canEdit || data.revision!==page.revision || data.action!=='run')) throw error(409,'Only the current driver can run the latest revision.');
       if(!teacher&&(!room.started||room.phase!=='team')) throw error(403,'Shared playback is unavailable in this phase.');
       const action=choice(data.action,['run','stop','reset']);
       if(action==='run'&&page.playback?.action==='run'&&now<page.playback.until) throw error(409,'A run is already active. Stop or reset it first.');
-      const duration=action==='run'?runDuration(page.workspace):0;
+      const duration=action==='run'?runDuration(page.workspace,rescue?page:undefined):0;
       page.playback={action,at:now,until:now+Math.max(1500,duration),num:++room.sequence,workspace:action==='run'?page.workspace:null};
     } else {
       if(!student) throw error(403,'This action is for students.');
@@ -231,10 +263,17 @@ function clean(value,max,trim=true){
   if(typeof value!=='string'||!value.trim()||value.length>max) throw error(400,'Enter a value up to '+max+' characters.');
   return trim?value.trim():value;
 }
-function runDuration(snapshot){
+/** Compile the accepted revision once and measure fixed ticks for the playback lock. */
+function runDuration(snapshot,rescuePage){
   const workspace=new Blockly.Workspace();
   try {
     Blockly.serialization.workspaces.load(snapshot??blankWorkspace(),workspace);
+    if(rescuePage){
+      const run=new RescueRun(compileMyBlocks(workspace).run('start'));
+      run.advance(15000);
+      rescuePage.result=summarize(run,rescuePage.result);
+      return Math.ceil(run.ticks*1000/60);
+    }
     const sim=new Simulator();sim.upgrade=true;
     sim.executeStream(compileMyBlocks(workspace).run('start'));
     let ticks=0;
